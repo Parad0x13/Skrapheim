@@ -13,10 +13,11 @@ Everything below works and is finished:
 - Tab menu with three doors, the tool cupboard and two boxes, dragged onto the hotbar
 - Deployables placed on foot, with Shift snapping to walls, corners and other deployables
 - Topics on building grades and stability
+- Public on GitHub with a README, an MIT-0 license and a notice that AI helped make it
 
 ## Known problems
 
-- The 3D views in both topics are broken: their builds (`starter-2x1`, `stability-overhang`, `stability-repair`) were deleted, and `models/` is no longer in git. `node tools/check-rules.mjs --write` needs `starter-2x1` too. Decide whether topic builds should live somewhere tracked, apart from personal saves.
+- The 3D views in both topics are broken: their builds (`starter-2x1`, `stability-overhang`, `stability-repair`) were deleted, and `models/` is no longer in git. `node tools/check-rules.mjs --write` needs `starter-2x1` too. **Suggested next step:** restore them in a tracked folder for topic builds, apart from personal saves and out of the load list. Not decided yet.
 - Not tested: real fullscreen, and the frame rate on an ordinary player's PC.
 
 ## Not confirmed in the game

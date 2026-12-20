@@ -68,3 +68,7 @@ That covers Skrapheim's own code and writing, not what belongs to others:
 
 - The game data in `public/building-data.js`, and any models you extract, come from Rust and belong to Facepunch.
 - [three.js](https://threejs.org), in `public/vendor/three/`, has its own MIT license, which does ask you to keep its notice.
+
+## Made with the help of AI
+
+This project was developed with the aid of artificial intelligence, including its code and writing. Mistakes are possible, so check anything important yourself.

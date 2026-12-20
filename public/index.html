@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>Skrapheim</title>
+<link rel="icon" href="/icons/hammer.png">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">__IMPORT_MAP__</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#topics"><img src="/icons/hammer.png" alt="" width="28" height="28">Skrapheim</a>
+  <nav aria-label="Main">
+    <a href="#topics" data-nav="topic">Topics</a>
+    <a href="#items" data-nav="item">Items</a>
+    <a href="#models" data-nav="model">Models</a>
+    <a href="#tests" data-nav="test">Tests</a>
+  </nav>
+  <span class="build" id="build"></span>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<section class="chat" id="chat" aria-label="Chat with Claude">
+  <div class="chat-head">
+    <button id="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-log">
+      <span class="dot" id="dot"></span><span id="presence">Connecting</span>
+      <span class="preview" id="preview"></span>
+      <span class="caret" aria-hidden="true"></span>
+    </button>
+  </div>
+  <div id="chat-log" role="log" aria-live="polite" tabindex="0" hidden></div>
+  <form id="chat-form">
+    <span class="waiting" id="waiting" role="img" aria-label="Claude is working on a reply" title="Claude is working on a reply" hidden><i></i><i></i><i></i></span>
+    <textarea id="chat-input" rows="1" aria-label="Message Claude" placeholder="Message Claude"></textarea>
+    <button type="submit" class="primary">Send</button>
+  </form>
+  <p class="chat-error" id="chat-error" role="alert" hidden></p>
+</section>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

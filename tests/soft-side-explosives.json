@@ -1,0 +1,5 @@
+{
+  "order": 1,
+  "title": "Do explosives do more damage to the soft side?",
+  "md": "One guide says explosives ignore which side they hit. Another says the soft side takes about half as many. The game files list no explosion protection on the hard side, so I expect both walls to end on the same health.\n\n1. Join a creative or build server where you can spawn items.\n2. Place two separate stone walls, each fully repaired at 500 health.\n3. Put one satchel charge on the **hard** side of the first wall. Write down the health left.\n4. Put one satchel charge on the **soft** side of the second wall. Write down the health left.\n5. Repeat once, because satchels can be duds.\n\nIf both walls end on the same health, the side does not matter for explosives.\n\nFor a bonus answer, shoot each side of a fresh stone wall with the same number of explosive rounds. There I expect the soft side to lose more."
+}

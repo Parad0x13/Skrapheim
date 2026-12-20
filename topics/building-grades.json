@@ -1,0 +1,221 @@
+{
+  "order": 1,
+  "title": "What your walls are worth",
+  "icon": "building.planner",
+  "summary": "Every wall starts as twig. What you upgrade it to decides who can get in and what it costs them.",
+  "blocks": [
+    {
+      "type": "grades",
+      "title": "The five building grades",
+      "start": 2,
+      "md": "Pick a grade to see what it takes to break one wall.",
+      "grades": [
+        {
+          "name": "Twig",
+          "icon": "building.planner",
+          "hp": 10,
+          "note": "A placeholder for laying out your shape. Anyone can break it by hand, so upgrade it right away.",
+          "facts": {
+            "Wall health": "10",
+            "Cost per wall": "50 wood",
+            "Timed explosives (C4)": "Not needed",
+            "Or rockets": "Not needed",
+            "Sulfur, using C4": "None",
+            "Decays without upkeep in": "1 hour"
+          }
+        },
+        {
+          "name": "Wood",
+          "icon": "wood",
+          "hp": 250,
+          "note": "Cheap, and it burns. Fine for your first minutes, not for a night offline.",
+          "facts": {
+            "Wall health": "250",
+            "Cost per wall": "200 wood",
+            "Timed explosives (C4)": "1",
+            "Or rockets": "2",
+            "Sulfur, using C4": "2,200",
+            "Decays without upkeep in": "3 hours"
+          }
+        },
+        {
+          "name": "Stone",
+          "icon": "stones",
+          "hp": 500,
+          "note": "The practical minimum. From here, raiders have to spend explosives or a lot of time.",
+          "facts": {
+            "Wall health": "500",
+            "Cost per wall": "300 stones",
+            "Timed explosives (C4)": "2",
+            "Or rockets": "4",
+            "Sulfur, using C4": "4,400",
+            "Decays without upkeep in": "5 hours"
+          }
+        },
+        {
+          "name": "Sheet metal",
+          "icon": "metal.fragments",
+          "hp": 1000,
+          "note": "Twice the health of stone. Use it around the cupboard and loot first.",
+          "facts": {
+            "Wall health": "1,000",
+            "Cost per wall": "200 metal fragments",
+            "Timed explosives (C4)": "4",
+            "Or rockets": "8",
+            "Sulfur, using C4": "8,800",
+            "Decays without upkeep in": "8 hours"
+          }
+        },
+        {
+          "name": "Armored",
+          "icon": "metal.refined",
+          "hp": 2000,
+          "note": "The strongest grade, paid for in high quality metal. Save it for the core.",
+          "facts": {
+            "Wall health": "2,000",
+            "Cost per wall": "25 high quality metal",
+            "Timed explosives (C4)": "8",
+            "Or rockets": "15",
+            "Sulfur, using C4": "17,600",
+            "Decays without upkeep in": "12 hours"
+          }
+        }
+      ]
+    },
+    {
+      "type": "figure",
+      "title": "Walls have a weak side",
+      "svg": "<svg viewBox=\"0 0 800 260\" role=\"img\" aria-label=\"A wall seen from above with its hard side facing outside and its soft side facing the room\" font-family=\"Segoe UI, sans-serif\" font-size=\"16\" fill=\"#e6e1d8\"><rect x=\"392\" y=\"30\" width=\"16\" height=\"200\" fill=\"#a9a498\"/><rect x=\"408\" y=\"30\" width=\"16\" height=\"200\" fill=\"#b83a22\"/>\n <text x=\"200\" y=\"60\" text-anchor=\"middle\" font-size=\"20\">Outside</text><text x=\"600\" y=\"60\" text-anchor=\"middle\" font-size=\"20\">Inside your base</text>\n <line x1=\"230\" y1=\"135\" x2=\"360\" y2=\"135\" stroke=\"#e6e1d8\" stroke-width=\"3\"/><path d=\"M360 126l16 9-16 9z\"/><line x1=\"570\" y1=\"135\" x2=\"456\" y2=\"135\" stroke=\"#e0613f\" stroke-width=\"3\"/><path d=\"M456 126l-16 9 16 9z\" fill=\"#e0613f\"/>\n <text x=\"215\" y=\"130\" text-anchor=\"end\" font-weight=\"600\">Hard side</text><text x=\"215\" y=\"153\" text-anchor=\"end\" fill=\"#a9a498\">Tools barely scratch it</text>\n <text x=\"585\" y=\"130\" font-weight=\"600\">Soft side</text><text x=\"585\" y=\"153\" fill=\"#a9a498\">Hand tools do far more</text></svg>",
+      "caption": "Place the hard side facing out. The hard side takes 90% less damage from hand tools and 50% less from bullets and arrows. The soft side gets none of that. On stone, the rough pale face is the hard side and the smooth grey face is the soft side. You can rotate a wall with the hammer for a short time after placing it."
+    },
+    {
+      "type": "table",
+      "title": "Which side is soft",
+      "md": "Every piece has its own direction, so the weak side is not always on the inside.",
+      "head": [
+        "Piece",
+        "Soft side"
+      ],
+      "rows": [
+        [
+          "Walls, doorways, windows",
+          "One face. On stone it is the smooth grey one"
+        ],
+        [
+          "Floors",
+          "Underneath"
+        ],
+        [
+          "Foundations",
+          "On top"
+        ],
+        [
+          "Roofs",
+          "Underneath"
+        ],
+        [
+          "Wall frames, floor frames, doors",
+          "None marked in the game files"
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Not every piece costs the same",
+      "md": "Each piece costs a share of the price of a full wall, whatever the grade. Every piece is placed as twig first, which costs wood too.",
+      "head": [
+        "Piece",
+        "Share",
+        "In stone"
+      ],
+      "align": [
+        "",
+        "right",
+        "right"
+      ],
+      "rows": [
+        [
+          "Wall, half wall, foundation, stairs",
+          "100%",
+          "300"
+        ],
+        [
+          "Doorway, window",
+          "70%",
+          "210"
+        ],
+        [
+          "Floor, frame, low wall, roof, triangle foundation",
+          "50%",
+          "150"
+        ],
+        [
+          "Triangle floor",
+          "25%",
+          "75"
+        ]
+      ]
+    },
+    {
+      "type": "figure",
+      "title": "A first base: the 2x1 with an airlock",
+      "svg": "<svg viewBox=\"0 0 800 360\" role=\"img\" aria-label=\"Floor plan of a two by one starter base with a triangle airlock\" font-family=\"Segoe UI, sans-serif\" font-size=\"16\" fill=\"#e6e1d8\"><rect x=\"90\" y=\"90\" width=\"180\" height=\"180\" fill=\"#3d3e38\"/><rect x=\"270\" y=\"90\" width=\"180\" height=\"180\" fill=\"#31322d\"/><path d=\"M450 90L606 180L450 270z\" fill=\"#31322d\"/>\n <line x1=\"86\" y1=\"90\" x2=\"450\" y2=\"90\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"86\" y1=\"270\" x2=\"450\" y2=\"270\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"90\" y1=\"90\" x2=\"90\" y2=\"270\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"270\" y1=\"90\" x2=\"270\" y2=\"270\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"450\" y1=\"90\" x2=\"450\" y2=\"270\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"450\" y1=\"90\" x2=\"606\" y2=\"180\" stroke=\"#a9a498\" stroke-width=\"8\"/><line x1=\"450\" y1=\"270\" x2=\"606\" y2=\"180\" stroke=\"#a9a498\" stroke-width=\"8\"/>\n <line x1=\"270\" y1=\"150\" x2=\"270\" y2=\"210\" stroke=\"#1b1c1a\" stroke-width=\"10\"/><line x1=\"270\" y1=\"150\" x2=\"270\" y2=\"210\" stroke=\"#e0613f\" stroke-width=\"5\"/><line x1=\"450\" y1=\"150\" x2=\"450\" y2=\"210\" stroke=\"#1b1c1a\" stroke-width=\"10\"/><line x1=\"450\" y1=\"150\" x2=\"450\" y2=\"210\" stroke=\"#e0613f\" stroke-width=\"5\"/><line x1=\"502\" y1=\"240\" x2=\"554\" y2=\"210\" stroke=\"#1b1c1a\" stroke-width=\"10\"/><line x1=\"502\" y1=\"240\" x2=\"554\" y2=\"210\" stroke=\"#e0613f\" stroke-width=\"5\"/>\n <image href=\"/icons/cupboard.tool.png\" x=\"102\" y=\"140\" width=\"80\" height=\"80\"/><image href=\"/icons/box.wooden.large.png\" x=\"300\" y=\"100\" width=\"64\" height=\"64\"/><image href=\"/icons/sleepingbag.png\" x=\"300\" y=\"195\" width=\"64\" height=\"64\"/>\n <text x=\"180\" y=\"70\" text-anchor=\"middle\" font-weight=\"600\">Core</text><text x=\"360\" y=\"70\" text-anchor=\"middle\" font-weight=\"600\">Living space</text><text x=\"500\" y=\"70\" font-weight=\"600\">Airlock</text>\n <text x=\"624\" y=\"130\" fill=\"#e0613f\">Doors shown in orange</text><text x=\"180\" y=\"305\" text-anchor=\"middle\" fill=\"#a9a498\">Cupboard, furthest from</text><text x=\"180\" y=\"327\" text-anchor=\"middle\" fill=\"#a9a498\">the front door</text>\n <text x=\"540\" y=\"262\" >Front door</text><text x=\"540\" y=\"284\" fill=\"#a9a498\">Close it before opening the next</text></svg>",
+      "caption": "Two square foundations and a triangle. The airlock means someone who kills you at the front door still faces a closed door. Put the cupboard in the room furthest from that door."
+    },
+    {
+      "type": "model",
+      "title": "Walk around it in 3D",
+      "model": "starter-2x1",
+      "md": "The same base, built with the game's own models. It takes 3,555 stones, 1,843 wood, 500 metal fragments and 30 cloth, with the doors, cupboard, box and sleeping bag included. Choose the ground floor to take the roof off."
+    },
+    {
+      "type": "table",
+      "title": "Upkeep grows with the size of the base",
+      "md": "The tool cupboard charges a share of each block's build cost every day. Bigger bases pay a higher rate on the extra blocks. A stone wall costs 30 stone a day at the lowest rate.",
+      "head": [
+        "Blocks in the base",
+        "Daily share of build cost"
+      ],
+      "align": [
+        "",
+        "right"
+      ],
+      "rows": [
+        [
+          "First 15",
+          "10%"
+        ],
+        [
+          "16 to 50",
+          "15%"
+        ],
+        [
+          "51 to 125",
+          "20%"
+        ],
+        [
+          "Past 125",
+          "About 33%"
+        ]
+      ]
+    },
+    {
+      "type": "callout",
+      "title": "What is still uncertain",
+      "md": "- **Soft side and explosives.** Two guides contradict each other. In the game files, the hard side has no extra protection against explosions, so C4 should do the same damage to either side. Explosive ammo may differ, because it also does bullet damage. [A test would settle it](#tests).\n- **Group upkeep.** One calculator reports that since the September 2026 update, a cupboard shared by more than 4 players costs extra. I have not confirmed this.\n- **Rocket counts** come from a June 2026 chart. The C4 totals for stone, sheet metal and armored also match a chart built from September 2026 server files.\n- **Bracket edges** at 50 and 125 blocks come from a settings reference for the console edition; a PC calculator agrees on 15 and 125."
+    },
+    {
+      "type": "asks",
+      "title": "Where to go next",
+      "asks": [
+        "Which doors should I use, and what does each cost to break?",
+        "How do I protect my cupboard with honeycomb?",
+        "Plan me a starter base for a solo player, with the full material list."
+      ]
+    },
+    {
+      "type": "sources",
+      "md": "- Installed game files, build 27503607: health, costs, piece shares, soft sides and side protection\n- [XGamingServer raid cost chart, June 2026](https://xgamingserver.com/blog/rust-raid-cost-chart-how-much-c4-rockets/): C4, rockets\n- [XGamingServer base building guide, June 2026](https://xgamingserver.com/blog/rust-base-building-guide/): decay\n- [Facepunch wiki, tool cupboard](https://wiki.facepunch.com/rust/the_tool_cupboard): decay times\n- [Physgun upkeep calculator, October 2026](https://physgun.com/tools/rust-upkeep-calculator/): upkeep rates\n- [Console edition server settings](https://rust-console-edition.gitbook.io/rust-console-edition-community-servers/commands/gameplay/building): bracket edges\n- [GameServerKings raid chart, September 2026](https://www.gameserverkings.com/knowledge-base/rust/rust-raid-chart/): C4 totals, seen in search results only\n- Reading which face is soft from the files relies on how the direction lines up with roofs, floors and foundations\n- The airlock layout and hammer rotation are general game knowledge, not checked against a source"
+    }
+  ]
+}

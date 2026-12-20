@@ -1,0 +1,3 @@
+# keep files as they are written; cmd needs Windows line endings
+* text=auto eol=lf
+*.bat text eol=crlf

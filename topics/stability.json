@@ -1,0 +1,186 @@
+{
+  "order": 2,
+  "title": "What holds your base up",
+  "icon": "hammer",
+  "summary": "Stability decides how high and how far out you can build. Most of these numbers were read in the game with a hammer. The rest are worked out with a rule that matches every reading so far, and are marked.",
+  "blocks": [
+    {
+      "type": "text",
+      "title": "The short version",
+      "md": "- **Foundations are 100%.** Everything else gets its support from them, and loses some at every step away from the ground.\n- **Walls hold each other up.** A wall is worth more when it meets another wall at a corner.\n- **Floors want a wall under every edge.** One wall gives a floor 18%, four give it 87%.\n- **Anything under about 5% is destroyed** as soon as you place it.\n- **After repairs, read it again.** Replacing a piece can leave its neighbours with a different number than before."
+    },
+    {
+      "type": "table",
+      "title": "One piece on a foundation",
+      "md": "Openings cost you nothing: a doorway, a window or a frame holds as much as a solid wall. Numbers marked \"editor\" are worked out, not read in the game.",
+      "head": [
+        "Piece",
+        "Stability"
+      ],
+      "align": [
+        "",
+        "right"
+      ],
+      "rows": [
+        [
+          "Low wall",
+          "90%"
+        ],
+        [
+          "Wall, half wall, doorway, window, wall frame",
+          "70%"
+        ],
+        [
+          "L-shaped stairs",
+          "70%"
+        ],
+        [
+          "U-shaped stairs",
+          "70% (editor)"
+        ],
+        [
+          "Roof",
+          "30% (editor)"
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "More walls, better floor",
+      "md": "Where you put a second wall matters. At a corner it helps the first wall as well as the floor.",
+      "head": [
+        "Walls on one foundation",
+        "The walls",
+        "A floor on top"
+      ],
+      "align": [
+        "",
+        "right",
+        "right"
+      ],
+      "rows": [
+        [
+          "One",
+          "70%",
+          "18%"
+        ],
+        [
+          "Two, opposite each other",
+          "70%",
+          "35%"
+        ],
+        [
+          "Two, meeting at a corner",
+          "77%",
+          "39% (editor)"
+        ],
+        [
+          "Three",
+          "84% in the middle, 78% beside it",
+          "61% (editor)"
+        ],
+        [
+          "Four",
+          "86%",
+          "87%"
+        ]
+      ]
+    },
+    {
+      "type": "model",
+      "title": "How far can a floor stick out?",
+      "model": "stability-overhang",
+      "play": true,
+      "md": "Two floors past the last wall, and the second is at its limit. Press play, or step through it.",
+      "caption": "Drag to move, right-drag to look around. The percentages come from the editor."
+    },
+    {
+      "type": "text",
+      "title": "Using overhangs",
+      "md": "- Each floor hanging by one edge keeps **a quarter** of the floor it hangs from: 87%, then 22%, then 5%.\n- A floor **joined on two opposite sides** gets support from both. Between two four-walled towers, the editor gives the floor in the middle 44%.\n- **A triangle floor** off the same edge does better than a square one: 29% instead of 22%."
+    },
+    {
+      "type": "table",
+      "title": "Going up",
+      "md": "One foundation with four walls and a floor on every storey. The first storey and the second storey's walls were read in the game. The rest is the editor's rule carried upward, which keeps going until about storey 20. The game may stop you earlier for other reasons.\n\nA single column of walls fares much worse: 70%, 49%, 34%, 24%, and it fails at the ninth.",
+      "head": [
+        "Storey",
+        "Walls",
+        "Floor on top"
+      ],
+      "align": [
+        "",
+        "right",
+        "right"
+      ],
+      "rows": [
+        [
+          "1",
+          "86%",
+          "87%"
+        ],
+        [
+          "2",
+          "74%",
+          "75%"
+        ],
+        [
+          "3",
+          "64%",
+          "65%"
+        ],
+        [
+          "4",
+          "56%",
+          "56%"
+        ],
+        [
+          "5",
+          "48%",
+          "48%"
+        ],
+        [
+          "10",
+          "23%",
+          "23%"
+        ]
+      ]
+    },
+    {
+      "type": "text",
+      "title": "Bigger bases and open rooms",
+      "md": "A 2 by 2 base with no walls inside still holds well. In the game, the outer walls read 86% and the floors 74%. Adding the four inside walls would raise the floors to 87% but barely change the outer walls, according to the editor.\n\nSo **inside walls are for slowing raiders down**. At this size you don't need them to hold the base up."
+    },
+    {
+      "type": "model",
+      "title": "The repair trap",
+      "model": "stability-repair",
+      "play": true,
+      "md": "These two builds look identical, and the outside floor reads 9% in one and 16% in the other. Steps 7 and 10 show them.",
+      "caption": "Found while testing: the floor was demolished and put back, and the number did not return."
+    },
+    {
+      "type": "text",
+      "title": "Why that happens",
+      "md": "When a piece has two neighbours that could hold it up by the same edge, the game counts only one:\n\n1. The one **closest to the ground**.\n2. If they are equally close, the one it was **joined to first**.\n3. If both were there before it, **a floor before a wall**.\n\nDemolish the neighbour it was using, and it switches to the other one. Putting the first one back doesn't switch it again. Here that helped, but it can go the other way too. If a number looks wrong after repairs, the editor says demolishing the piece itself and placing it again resets it. We haven't tried that in the game."
+    },
+    {
+      "type": "callout",
+      "title": "What is still uncertain",
+      "md": "- **The exact limit.** Pieces at 4.4% and 4.8% were destroyed, and one at 5.4% stood. The editor uses 5%.\n- **Larger bases.** Nothing bigger than 2 by 2, and nothing on uneven ground, has been compared with the game.\n- **Grades.** The game files give each piece one support value, whatever it's made of. We haven't compared grades in the game.\n- **Not in the editor yet:** steps, ramps, spiral stairs, triangle roofs and triangle floor frames."
+    },
+    {
+      "type": "asks",
+      "title": "Where to go next",
+      "asks": [
+        "Copy my base into the editor and find its weakest piece.",
+        "How do I add a roof terrace without it falling?",
+        "What happens to the floors above when raiders destroy a ground floor wall?"
+      ]
+    },
+    {
+      "type": "sources",
+      "md": "- Installed game files, build 27503607: the support each piece passes on\n- [Readings taken in the game on 19 December 2026](#tests), by copying small builds and using the hammer\n- Values marked \"editor\" use the same rule but have not been read in the game"
+    }
+  ]
+}

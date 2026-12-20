@@ -4,3 +4,5 @@ public/game-assets.new/
 tools/.venv/
 tools/__pycache__/
 models/
+CLAUDE.local.md
+.claude/

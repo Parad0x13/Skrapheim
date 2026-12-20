@@ -60,4 +60,11 @@ Sizes, snap points, support values and costs are read from the game's files. Som
 
 This is a fan project. It is not made, endorsed or supported by Facepunch Studios. Rust and its content belong to them. Skrapheim only reads files on disk and doesn't touch the running game.
 
-[three.js](https://threejs.org) is included under its MIT license, in `public/vendor/three/`.
+## License
+
+[MIT No Attribution](LICENSE): do what you like with it, no credit needed.
+
+That covers Skrapheim's own code and writing, not what belongs to others:
+
+- The game data in `public/building-data.js`, and any models you extract, come from Rust and belong to Facepunch.
+- [three.js](https://threejs.org), in `public/vendor/three/`, has its own MIT license, which does ask you to keep its notice.

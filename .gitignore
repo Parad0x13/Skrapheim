@@ -3,3 +3,4 @@ public/game-assets/
 public/game-assets.new/
 tools/.venv/
 tools/__pycache__/
+models/

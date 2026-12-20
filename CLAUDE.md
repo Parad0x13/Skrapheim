@@ -22,3 +22,4 @@ The user talks to Claude from the page. To connect a session:
 - `tests/*.json`: in-game tests: `title`, `md`, and `result` once the user reports one.
 - Item values come from the installed game. Other numbers need a source in the topic, and doubtful ones are labelled.
 - `data/` holds the chat log and access token. Keep it private.
+- The repository is public: https://github.com/Parad0x13/Skrapheim. Saved builds (`models/`) stay on this PC at the user's request, so git ignores them. Commit and push only when the user asks, with the GitHub username and noreply address set in this repository.

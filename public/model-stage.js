@@ -1,8 +1,9 @@
 // Draws models: part geometry, the 3D view, read-only viewers and gallery thumbnails.
 import * as THREE from 'three';
 import { OrbitControls } from '/vendor/three/controls/OrbitControls.js';
-import { GRADES, PIECES, FOUNDATION_TOP, STOREY, OFFSET, data, shapesOf } from '/model-snap.js';
-import { available as gameModels, gameModel } from '/model-assets.js';
+import { GRADES, PIECES, FOUNDATION_TOP, STOREY, OFFSET, LEAF, RIM, data, isHatch, roofFill, roofJoins, shapesOf } from '/model-snap.js';
+import { DOOR, hatchAt, swingAt } from '/walk.js';
+import { available as gameModels, gameHits, gameModel } from '/model-assets.js';
 
 export { gameModels };
 
@@ -15,11 +16,16 @@ const wedge = () => {
   const s = new THREE.Shape([new THREE.Vector2(-.5, -.5), new THREE.Vector2(.5, -.5), new THREE.Vector2(.5, .5)]);
   return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5).rotateY(-Math.PI / 2);
 };
+const rim = () => { // a triangle with only its border
+  const at = r => [60, 180, 300].map(a => a * Math.PI / 180).map(a => new THREE.Vector2(r * Math.sin(a), -r * Math.cos(a))), s = new THREE.Shape(at(Math.sqrt(3)));
+  s.holes.push(new THREE.Path(at(Math.sqrt(3) - RIM * 2)));
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5).rotateX(-Math.PI / 2);
+};
 // shared for the life of the page: every unit is 1 x 1 x 1 around its centre and gets scaled
 const UNITS = {
   box: new THREE.BoxGeometry(1, 1, 1), cylinder: new THREE.CylinderGeometry(.5, .5, 1, 32), cone: new THREE.ConeGeometry(.5, 1, 32),
   sphere: new THREE.SphereGeometry(.5, 32, 20), wedge: wedge(),
-  tri: flat(new THREE.CylinderGeometry(Math.sqrt(3), Math.sqrt(3), 1, 3, 1, false, Math.PI / 3)),
+  tri: flat(new THREE.CylinderGeometry(Math.sqrt(3), Math.sqrt(3), 1, 3, 1, false, Math.PI / 3)), rim: rim(),
 };
 const EDGES = Object.fromEntries(Object.entries(UNITS).map(([k, g]) => [k, new THREE.EdgesGeometry(g, 30)]));
 const mats = new Map();
@@ -101,10 +107,11 @@ function dressed(base, look) {
   return looks.get(key);
 }
 /** The game's model for a part, as a group in the part's own space, or null when there is none. */
-function gameMesh(part, look) {
-  const piece = PIECES[part.type], name = piece.grades ? `${part.type}.${part.grade}` : part.type;
-  const prims = piece.kind === 'shape' ? null : gameModel(name, piece.base ? -Math.max(part.pos[1], .01) : undefined);
-  if (!prims) return null;
+function gameMesh(part, look, open, half = '', joins = []) {
+  const piece = PIECES[part.type], name = `${part.type}${piece.grades ? `.${part.grade}` : ''}${open ? '.open' : ''}${half}`;
+  const alone = piece.kind === 'shape' ? null : gameModel(name, piece.base ? -Math.max(part.pos[1], .01) : undefined);
+  if (!alone) return null;
+  const prims = [...alone, ...joins.flatMap(j => gameModel(`${name}.${j}`) ?? [])];
   const g = new THREE.Group(), { p, q } = OFFSET(part.type);
   g.position.set(...p);
   g.quaternion.set(...q);
@@ -115,16 +122,49 @@ function gameMesh(part, look) {
   }
   return g;
 }
+const HIT = { solid: '#ff8a1f', move: '#35c9ff', build: '#c77dff' };
+const HIT_FACE = Object.fromEntries(Object.entries(HIT).map(([k, color]) => [k, [1, 2].map(n => new THREE.MeshStandardMaterial({ color, roughness: 1, transparent: n === 1 || k !== 'solid', opacity: k !== 'solid' ? .18 : n === 1 ? .3 : 1, depthWrite: n === 2 && k === 'solid', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: n === 1 ? -2 : 1, polygonOffsetUnits: 1 }))]));
+const HIT_EDGE = Object.fromEntries(Object.entries(HIT).map(([k, color]) => [k, new THREE.LineBasicMaterial({ color: k === 'solid' ? '#3a1c00' : color })]));
+/** The game's collision shapes for a part, in the same place as its model. Nothing can be pointed at through them: the model itself does that. */
+function hitMesh(part, mode, open, half = '', joins = []) {
+  const name = `${part.type}${PIECES[part.type].grades ? `.${part.grade}` : ''}${open ? '.open' : ''}${half}`, g = new THREE.Group(), { p, q } = OFFSET(part.type);
+  g.position.set(...p);
+  g.quaternion.set(...q);
+  g.userData.hits = true;
+  for (const { kind, geometry, edges } of [name, ...joins.map(j => `${name}.${j}`)].flatMap(gameHits)) {
+    const face = new THREE.Mesh(geometry, HIT_FACE[kind][mode - 1]), line = new THREE.LineSegments(edges, HIT_EDGE[kind]);
+    face.raycast = line.raycast = () => {};
+    g.add(face, line);
+  }
+  return g;
+}
 /** As in the game, the blue preview of a door stands ajar towards the side it will open to, turned around its middle. Fitted to two screenshots. */
+const ROLLED = [['box', [2.8, .25, .25], [0, 2.7, -.267]]]; // a garage door rolled up, as a simple shape where the game has its roller
 const AJAR = 10 * Math.PI / 180;
+/** Turns a drawn hinged door, or both halves of a double one, to an angle in degrees; other is for the right half. */
+export function swingDoor(object, part, angle, other = angle) {
+  if (part.type === 'door.double') object.userData.halves.forEach((h, i) => { h.rotation.y = (i ? other : -angle) * Math.PI / 180; });
+  else { // around the hinge, on the side away from the handle
+    const turn = ((object.userData.angle ?? 0) - angle) * Math.PI / 180, hinge = new THREE.Vector3(DOOR.hinge[0], 0, DOOR.hinge[1]).applyQuaternion(object.quaternion).add(object.position), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    object.position.sub(hinge).applyQuaternion(q).add(hinge);
+    object.quaternion.premultiply(q);
+  }
+  object.userData.angle = angle;
+}
+/** Puts the parts of a drawn hatch's lid where the game's animation has them: lid from hatchAt(). */
+export function foldHatch(object, lid) {
+  for (const { name, p, q } of lid?.parts ?? []) { const part = object.userData.lid?.[name]; part?.position.set(...p); part?.quaternion.set(...q); }
+}
 /**
  * One part as a group, or null when the type is unknown.
- * look: '', 'selected', 'asked' (orange: Claude wants it checked), 'new' (green: just placed), 'aimed' (blue flecks: under the hammer), 'ghost', 'ghost-blocked' or 'ghost-xray'. tint: draw as a simple shape in this colour. plain: simple shape.
+ * look: '', 'selected', 'asked' (orange: Claude wants it checked), 'new' (green: just placed), 'aimed' (blue flecks: under the hammer), 'ghost', 'ghost-blocked' or 'ghost-xray'. tint: draw as a simple shape in this colour. plain: simple shape. open: a garage door rolled up. A door whose part says `open` is drawn open. hits: 1 draws the game's collision shapes over it, 2 draws them instead of it. parts: everything around it, so that a roof joins the roofs beside it.
  */
-export function buildPart(part, { look = '', soft = false, plain = false, tint } = {}) {
+export function buildPart(part, { look = '', soft = false, plain = false, tint, open = part.type === 'door.garage' && !!part.open, parts, hits = 0 } = {}) {
   const piece = PIECES[part.type];
   if (!piece) return null;
-  const g = new THREE.Group(), real = plain || tint ? null : gameMesh(part, look), shapes = shapesOf(part);
+  const joins = piece.kind === 'roof' ? roofJoins(part, parts) : [];
+  const g = new THREE.Group(), real = plain || tint ? null : gameMesh(part, look, open, '', joins), shapes = open ? ROLLED : shapesOf(isHatch(part) && part.open ? { ...part, rolled: true } : part);
+  const held = look === 'ghost' || look === 'ghost-blocked'; // not built yet
   const base = tint || (piece.kind === 'door' ? DOOR_COLOR[part.grade] || DOOR_COLOR.metal : GRADES[part.grade]?.color || part.color || '#9a9a90');
   const place = (o, size, pos, tilt) => {
     o.scale.set(...size);
@@ -145,12 +185,52 @@ export function buildPart(part, { look = '', soft = false, plain = false, tint }
     m.castShadow = m.receiveShadow = true;
     place(new THREE.LineSegments(EDGES[shape], LINE), size, pos, tilt);
   }
+  if (!real) for (const tri of roofFill(part.type, joins)) {
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(tri.flatMap(([x, y, z]) => [x, y + .1, z]), 3));
+    geo.computeVertexNormals();
+    const m = material(base, look).clone();
+    m.side = THREE.DoubleSide;
+    g.add(new THREE.Mesh(geo, m));
+    if (!look.startsWith('ghost')) g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), LINE));
+  }
+  if (part.type === 'door.double') { // each half on a hinge of its own, so it can be turned: userData.halves, left and right
+    const flat = [-1, 1].map(s => real ? [] : g.children.filter(o => o.scale.x === LEAF.wide && Math.sign(o.position.x) === s));
+    g.userData.halves = ['left', 'right'].map((side, i) => {
+      const hinge = new THREE.Group(), x = (i ? 1 : -1) * LEAF.wide, mine = real ? [gameMesh(part, look, false, `.${side}`)].filter(Boolean) : flat[i];
+      hinge.position.x = x;
+      for (const o of mine) { o.position.x -= x; hinge.add(o); }
+      if (held) hinge.rotation.y = i ? AJAR : -AJAR; // as in the game's own preview
+      g.add(hinge);
+      return hinge;
+    });
+  }
+  if (isHatch(part) && real) { // what moves hangs in a group of its own: userData.lid, by name
+    const { p, q } = OFFSET(part.type), lid = new THREE.Group();
+    lid.position.set(...p);
+    lid.quaternion.set(...q);
+    g.userData.lid = {};
+    for (const { name } of hatchAt(part, false, 99)?.parts ?? []) {
+      const moves = new THREE.Group(), home = o => { o.position.set(0, 0, 0); o.quaternion.identity(); return o; }, mesh = gameMesh(part, look, false, `.${name}`);
+      if (mesh) moves.add(home(mesh));
+      if (hits && !look.startsWith('ghost')) { if (hits === 2) moves.traverse(o => { if (o.isMesh) o.visible = false; }); moves.add(home(hitMesh(part, hits, false, `.${name}`))); }
+      g.userData.lid[name] = moves;
+      lid.add(moves);
+    }
+    g.add(lid);
+    if (part.open && !held) foldHatch(g, hatchAt(part, true, 99));
+  }
   if (soft && piece.kind === 'wall') {
     for (const [, size, pos] of shapes) place(new THREE.Mesh(UNITS.box, material(SOFT, look)), [size[0] - (size[0] > 2.9 ? .4 : 0), size[1], .02], [pos[0], pos[1], pos[2] - T / 2 - (real ? .06 : .01)]);
   }
+  if (hits && !look.startsWith('ghost') && piece.kind !== 'shape') {
+    if (hits === 2) g.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.parent.userData.hits) o.visible = false; }); // still there to be pointed at
+    g.add(hitMesh(part, hits, open, '', joins));
+    g.userData.halves?.forEach((h, i) => { const half = hitMesh(part, hits, false, i ? '.right' : '.left'); half.position.x -= h.position.x; h.add(half); });
+  }
   g.position.set(...part.pos);
   g.rotation.set(...rotation(part));
-  if (part.type === 'door' && look.startsWith('ghost')) g.rotateY(-AJAR);
+  if (part.type === 'door' && held) g.rotateY(-AJAR);
+  if (part.open && !held && ['door', 'door.double'].includes(part.type)) { const { angle, other } = swingAt(true, 99, part.type === 'door.double'); swingDoor(g, part, angle, other); }
   return g;
 }
 const BARRIERS = ['wall', 'door', 'roof', 'plate'];
@@ -161,14 +241,14 @@ const BARRIERS = ['wall', 'door', 'roof', 'plate'];
 export function frontLayer(parts, shown) {
   const ray = new THREE.Raycaster(), bodies = [], barriers = [];
   parts.forEach((p, index) => {
-    const body = shown(index) && buildPart(p, { plain: true, look: 'ghost' });
+    const body = shown(index) && buildPart(p, { plain: true, look: 'ghost', parts });
     if (!body) return;
     body.updateMatrixWorld(true);
     body.traverse(o => { o.userData.part = index; });
     bodies.push(body);
     if (!BARRIERS.includes(PIECES[p.type].kind) || PIECES[p.type].base) return;
     const meshes = body.children.filter(o => o.isMesh), at = meshes.length > 1 ? [[0, 0]] : [[0, 0], [.3, .3], [-.3, .3], [.3, -.3], [-.3, -.3]];
-    const flat = PIECES[p.type].kind === 'plate';
+    const flat = !!PIECES[p.type].sides;
     barriers.push({ index, points: meshes.flatMap(m => at.map(([x, y]) => m.localToWorld(flat ? new THREE.Vector3(x * .6, 0, y * .6) : new THREE.Vector3(x, y, 0)))) });
   });
   const solid = new Set(barriers.map(b => b.index));
@@ -187,7 +267,7 @@ export function frontLayer(parts, shown) {
 }
 export function buildModel(parts, options) {
   const g = new THREE.Group();
-  for (const p of parts) { const o = buildPart(p, options); if (o) g.add(o); }
+  for (const p of parts) { const o = buildPart(p, { ...options, parts }); if (o) g.add(o); }
   return g;
 }
 /** Parts at or above the ceiling of storey n are hidden; 0 shows everything. */

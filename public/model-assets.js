@@ -1,9 +1,10 @@
 // Loads the game's own meshes and textures, copied from the local install by tools/extract_models.py.
 // public/game-assets/ stays on this PC. Without it, parts are drawn as simple shapes.
 import * as THREE from 'three';
+import { useShapes } from '/walk.js';
 
 const DIR = '/game-assets/';
-const models = new Map(), materials = new Map(), clipped = new Map();
+const models = new Map(), hits = new Map(), materials = new Map(), clipped = new Map();
 
 async function load() {
   const res = await fetch(`${DIR}index.json`);
@@ -37,6 +38,16 @@ async function load() {
       return { material, geometry: g };
     }));
   }
+  for (const [name, list] of Object.entries(index.hits ?? {})) hits.set(name, list.map(({ kind, vertices, indices, at }) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data, at, vertices * 3), 3));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, at + vertices * 12, indices), 1));
+    const faces = g.toNonIndexed();
+    faces.computeVertexNormals();
+    return { kind, geometry: faces, edges: new THREE.EdgesGeometry(g, 1) };
+  }));
+  const walk = await fetch(`${DIR}walk.json`);
+  if (walk.ok) useShapes(await walk.json());
   if (index.ground) {
     const { map, normal, tile } = index.ground;
     sand = { map: await texture(map, true), normalMap: await texture(normal), tile };
@@ -74,6 +85,9 @@ function cutBelow(source, y) {
   for (const k in out) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], at[k].itemSize));
   return g;
 }
+
+/** The game's own collision shapes for a model: [{ kind, geometry, edges }]. kind: 'solid' (stops everything), 'move' (only people walking) or 'build' (only keeps other deployables and pieces out). */
+export const gameHits = name => hits.get(name) ?? [];
 
 /** [{ geometry, material }] for a model such as "wall.stone", or null. floor: local height to cut at. */
 export function gameModel(name, floor = -Infinity) {

@@ -232,7 +232,7 @@ async function handle(req, res) {
     if (p === '/api/chat') {
       const text = String(b.text ?? '').trim();
       if (!text) return json(res, 400, { error: 'Message is empty.' });
-      return json(res, 200, addMessage('user', text, b.view ? String(b.view).slice(0, 200) : undefined));
+      return json(res, 200, addMessage('user', text, b.view ? String(b.view).slice(0, 400) : undefined));
     }
     if (p === '/api/models') return json(res, 200, saveModel(b));
     if (p === '/api/models/delete') { trashModel(b); broadcast('content', { kind: 'models' }); return json(res, 200, { ok: true }); }

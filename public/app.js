@@ -176,7 +176,7 @@ async function showModels() {
     <div class="asks"><a class="primary" href="#model/new" data-fresh>New model</a>
       <label class="ask">Open a .glb, .obj or .stl file<input type="file" id="model-file" accept=".glb,.obj,.stl"></label></div>
     <p class="error" id="model-error" role="alert"></p>
-    <div class="model-grid">${models.map(m => card(`#model/${encodeURIComponent(m.id)}`, m.title, m.error || m.summary || `${m.parts.length} parts`, `m:${m.id}`)).join('')}
+    <div class="model-grid">${models.filter(m => m.id !== 'live-build').map(m => card(`#model/${encodeURIComponent(m.id)}`, m.title, m.error || m.summary || `${m.parts.length} parts`, `m:${m.id}`)).join('')}
     ${files.map(f => card(`#model-file/${encodeURIComponent(f.file)}`, f.file, `${(f.bytes / 1048576).toFixed(1)} MB file`, `f:${f.file}`)).join('')}</div>`,
     async mount(root, alive) {
       const { buildModel, loadFile, thumbnail, freeObject } = await stageCode();
@@ -369,7 +369,17 @@ $('#chat-form').addEventListener('submit', async e => {
   sending = true;
   errEl.hidden = true;
   try {
-    addMessage(await api('/api/chat', { text, view: current.label }));
+    // MARK_A, MARK_B and so on keep a copy of the open build, so Claude can see what was built between two of them
+    let kept = '';
+    if (current.mounted?.parts && location.hash !== '#model/live-build') try { // every message brings the open build along, saved or not
+      await api('/api/models', { id: 'live-build', title: 'Live build', summary: 'The build that was open at the last chat message, for Claude. Replaced every time.', parts: current.mounted.parts() });
+      kept = [' (live-build)', current.mounted.standing()].filter(Boolean).join(' ');
+    } catch { /* the message matters more */ }
+    for (const mark of current.mounted?.parts ? new Set(text.toUpperCase().match(/\bMARK_\w+/g)) : []) {
+      const { id } = await api('/api/models', { title: mark.replace('_', ' '), summary: `A copy of the open build, made by ${mark} in the chat.`, parts: current.mounted.parts() });
+      kept += `, ${mark} = ${id}`;
+    }
+    addMessage(await api('/api/chat', { text, view: current.label + kept }));
     input.value = ''; grow(); setOpen(true);
     document.dispatchEvent(new Event('chat-sent')); // the first person view goes on
   } catch (err) {

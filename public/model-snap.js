@@ -24,16 +24,26 @@ export const PIECES = {
   floor: { name: 'Floor', kind: 'plate', sides: 4, grades: ALL },
   'floor.triangle': { name: 'Triangle floor', kind: 'plate', sides: 3, grades: ALL },
   'floor.frame': { name: 'Floor frame', kind: 'plate', sides: 4, grades: ALL },
+  'floor.triangle.frame': { name: 'Triangle floor frame', kind: 'plate', sides: 3, grades: ALL },
   roof: { name: 'Roof', kind: 'roof', grades: ALL },
+  'roof.triangle': { name: 'Triangle roof', kind: 'roof', peak: true, grades: ALL },
   'stairs.l': { name: 'L-shaped stairs', kind: 'stairs', grades: ALL },
   'stairs.u': { name: 'U-shaped stairs', kind: 'stairs', grades: ALL },
   door: { name: 'Door', kind: 'door', host: 'wall.doorway', height: 2.2, grades: DOORS },
   'door.garage': { name: 'Garage door', kind: 'door', host: 'wall.frame', height: 2.85, grades: ['metal'] },
+  'door.double': { name: 'Double door', kind: 'door', host: 'wall.frame', height: 2.85, grades: DOORS },
+  bars: { name: 'Window bars', kind: 'door', host: 'wall.window', height: 2.2, grades: DOORS }, // hangs in its window as a door does in its doorway, but never opens
+  'embrasure.h': { name: 'Horizontal embrasure', kind: 'door', host: 'wall.window', height: 2.6, grades: ['metal'] }, // fits over a window from one side, also one with bars
+  'embrasure.v': { name: 'Vertical embrasure', kind: 'door', host: 'wall.window', height: 2.6, grades: ['metal'] },
+  hatch: { name: 'Ladder hatch', kind: 'door', host: 'floor.frame', sides: 4, grades: ['metal', 'armored'] }, // lies in a floor frame; its lid opens into a ladder that hangs down
+  'hatch.triangle': { name: 'Triangle ladder hatch', kind: 'door', host: 'floor.triangle.frame', sides: 3, grades: ['metal', 'armored'] },
   cupboard: { name: 'Tool cupboard', kind: 'item', icon: 'cupboard.tool' },
   'box.large': { name: 'Large box', kind: 'item', icon: 'box.wooden.large' },
   'box.small': { name: 'Small box', kind: 'item', icon: 'box.wooden' },
   sleepingbag: { name: 'Sleeping bag', kind: 'item', icon: 'sleepingbag' },
   furnace: { name: 'Furnace', kind: 'item', icon: 'furnace' },
+  autoturret: { name: 'Auto turret', kind: 'item', icon: 'autoturret' },
+  guntrap: { name: 'Shotgun trap', kind: 'item', icon: 'guntrap' },
   workbench: { name: 'Workbench', kind: 'item', icon: 'workbench1' },
   box: { name: 'Box', kind: 'shape' }, cylinder: { name: 'Cylinder', kind: 'shape' }, sphere: { name: 'Sphere', kind: 'shape' },
   cone: { name: 'Cone', kind: 'shape' }, wedge: { name: 'Wedge', kind: 'shape' },
@@ -61,8 +71,11 @@ const inverse = a => { const q = conj(a.q); return { p: turnBy(q, a.p).map(x => 
 
 // Where the game's origin for a piece sits in ours: its walls run along z, and its triangles pivot on an edge.
 const HOME = { p: [0, 0, 0], q: [0, 0, 0, 1] }, ALONG = { p: [0, 0, 0], q: qy(-90) };
+const SILL = { p: [0, 1, 0], q: ALONG.q }; // bars and embrasures have their origin at the window's sill; ours is the foot of its wall, like the window itself
 // This turn puts the game's hard side at our +z; tools/check-rules.mjs checks it against the data.
-export const OFFSET = t => ['wall', 'door'].includes(PIECES[t].kind) ? ALONG : PIECES[t].sides === 3 ? { p: [0, 0, SIDE / (2 * Math.sqrt(3))], q: HOME.q } : HOME;
+// A hatch's ladder hangs at our +z. The triangle one does not turn around its frame's middle, but .15 m beside it.
+const HATCH = { 4: ALONG, 3: { p: [0, 0, .15], q: ALONG.q } };
+export const OFFSET = t => t.startsWith('hatch') ? HATCH[PIECES[t].sides] : PIECES[t].host === 'wall.window' ? SILL : ['wall', 'door'].includes(PIECES[t].kind) ? ALONG : PIECES[t].sides === 3 ? { p: [0, 0, SIDE / (2 * Math.sqrt(3))], q: HOME.q } : HOME;
 const toWorld = p => mul({ p: p.pos, q: qy(yaw(p)) }, OFFSET(p.type));
 const socketsOf = t => data.pieces[t]?.sockets ?? [];
 const forward = t => turnBy(t.q, [0, 0, 1]);
@@ -103,34 +116,58 @@ export function crowds(part, parts) {
   });
 }
 
+/** Whether a wall stands where a side of this raised foundation goes down to the ground: the two cannot share that space (the user, from the game). */
+const walledIn = (base, wall) => wall.pos[1] < base.pos[1] - .05 && wall.pos[1] + PIECES[wall.type].height > base.pos[1] - FOUNDATION_DEPTH + .05
+  && middles(base).some(([x, z]) => Math.hypot(x - wall.pos[0], z - wall.pos[2]) < .05);
+
 // ---------- what each piece is made of: [shape, size, bottom-centre position, colour?, x tilt in radians?] ----------
 const opening = (w, sill, head, h = 3) => [
   ['box', [(3 - w) / 2, h, .2], [-(3 + w) / 4, 0, 0]], ['box', [(3 - w) / 2, h, .2], [(3 + w) / 4, 0, 0]],
   ...(sill ? [['box', [w, sill, .2], [0, 0, 0]]] : []), ['box', [w, h - head, .2], [0, head, 0]],
 ];
+// A triangle roof stands on its 3 m edge at -z and rises 3 m to a point at +z. Its origin is the middle of the triangle.
+const EAVE = SIDE / (2 * Math.sqrt(3)), PEAK = SIDE / Math.sqrt(3), RUN = EAVE + PEAK;
+/** A double door's halves: the hinges are this far from the middle, and both swing to the same side. Read from the game. */
+export const LEAF = { wide: 1.2, thick: .1, open: 100 };
 const WOOD = '#8a5c34', DARK = '#6d4726', STEEL = '#5c5f60';
+export const RIM = .15;
 const SHAPES = {
   floor: [['box', [3, .2, 3], [0, -SLAB, 0]]],
   'floor.triangle': [['tri', [1, .2, 1], [0, -SLAB, 0]]],
+  'floor.triangle.frame': [['rim', [1, .2, 1], [0, -SLAB, 0]]], // only a border, RIM wide
+  hatch: [...[[0, 1.05, 2.7, .6], [0, -1.05, 2.7, .6], [1.05, 0, .6, 1.5], [-1.05, 0, .6, 1.5]].map(([x, z, w, d]) => ['box', [w, .2, d], [x, -SLAB, z]]), ['box', [1.5, .3, 1.5], [0, -.15, 0], '#59636a']], // the last is the lid
+  'hatch.triangle': [['rim', [1, .2, 1], [0, -SLAB, 0]], ['box', [1.5, .3, 1.5], [0, -.15, .1], '#59636a']],
   'floor.frame': [[0, 1.425, 2.7], [0, -1.425, 2.7], [1.425, 0, .15], [-1.425, 0, .15]].map(([x, z, w]) => ['box', [w, .2, x ? 3 : .15], [x, -SLAB, z]]),
   wall: [['box', [3, 3, .2], [0, 0, 0]]],
   'wall.half': [['box', [3, 1.5, .2], [0, 0, 0]]],
   'wall.low': [['box', [3, 1, .2], [0, 0, 0]]],
   'wall.doorway': opening(1.2, 0, 2.2),
-  'wall.window': opening(1.2, 1, 2.2),
+  'wall.window': opening(2.2, 1, 2.2),
   'wall.frame': opening(2.7, 0, 2.85),
   roof: [['box', [3, .15, Math.hypot(3, 3)], [0, 1.425, 0], null, -Math.PI / 4]],
+  'roof.triangle': [['tri', [1, .15, Math.hypot(RUN, STOREY) / RUN], [0, .925, 0], null, Math.PI - Math.atan(STOREY / RUN)]], // the plain triangle points to -z, so it is tipped over
   door: [['box', [1.2, 2.2, .125], [0, 0, 0]], ['box', [.08, .16, .22], [.45, 1, 0], '#2c2c2a']],
   'door.garage': Array.from({ length: 5 }, (_, i) => ['box', [2.7, .57, .1], [0, i * .57, 0]]),
+  'door.double': [...[-1, 1].flatMap(s => [['box', [LEAF.wide, 2.7, LEAF.thick], [s * LEAF.wide / 2, 0, 0]], ['box', [.15, 2.85, .12], [s * 1.275, 0, 0]]]), ['box', [2.4, .15, .12], [0, 2.7, 0]]],
+  ...Object.fromEntries(Object.entries({ // the game's own collision boxes: wide, high, deep, then across (the other way round), bottom, out
+    'embrasure.h': [[.375, 1.153, .05, 1.29, 1.033, .17], [2.935, .831, .05, .092, 1.785, .17], [1.019, .82, .027, .961, .582, .182], [1.34, .481, .023, -.045, .913, .222], [.818, .948, .026, -.996, .455, .182], [.435, .596, .05, -1.275, 1.276, .17]],
+    'embrasure.v': [[.921, 1.372, .026, 1.019, .949, .171], [1.364, .388, .038, .042, 2.224, .15], [1.419, .316, .027, .636, .73, .171], [1.336, .378, .027, -.731, .688, .171], [.519, 1.325, .03, -.001, 1.091, .25], [.516, .19, .1, .006, .913, .238], [.875, 1.452, .017, -.987, .924, .167]],
+  }).map(([type, boxes]) => [type, boxes.map(([w, h, d, x, y, z]) => ['box', [w, h, d], [-x, y, z]])])),
+  bars: [...Array.from({ length: 8 }, (_, i) => ['box', [.05, 1.2, .05], [-1.05 + i * .3, 1, 0]]), ...[1.2, 1.95].map(y => ['box', [2.2, .05, .06], [0, y, 0]])],
   cupboard: [['box', [1.14, 1.91, .88], [0, 0, 0], WOOD], ['box', [.03, 1.7, .9], [0, .1, 0], '#4f341d']],
   'box.large': [['box', [1.72, .56, 1], [0, 0, 0], WOOD], ['box', [1.78, .18, 1.05], [0, .56, 0], DARK]],
   'box.small': [['box', [.92, .42, .7], [0, 0, 0], '#9a6b3e'], ['box', [.97, .13, .74], [0, .42, 0], DARK]],
   sleepingbag: [['box', [.9, .12, 1.8], [0, 0, -.18], '#5b5a3c'], ['box', [.7, .2, .4], [0, 0, .5], '#8c8a62']],
+  autoturret: [...[[0, -.55], [.4, .4], [-.4, .4]].map(([x, z]) => ['box', [.12, .1, .12], [x, 0, z], '#4c5153']), ['cylinder', [.66, .45, .66], [0, .05, 0], '#7d4a3c'], ['cylinder', [.2, .25, .2], [0, .5, 0], '#4c5153'], ['box', [.3, .4, .35], [0, .7, 0], '#5d6652'], ['box', [.08, .08, .2], [0, 1, -.2], '#303436']],
+  guntrap: [['box', [.44, .12, .9], [0, 0, .05], WOOD], ['box', [.3, .7, .12], [0, .12, .3], DARK], ['box', [.12, .12, 1.04], [0, .85, -.1], '#3a3d3f']], // fires towards -z
   furnace: [['cylinder', [.98, 1, .98], [0, 0, 0], '#8d7f6f'], ['cone', [.98, .6, .98], [0, 1, 0], '#75695c'], ['box', [.4, .4, .2], [0, .2, -.42], '#df7a2c']],
   workbench: [['box', [1.57, .2, .84], [0, .66, 0], WOOD], ['box', [.05, 2.2, .7], [-.75, 0, .07], STEEL], ['box', [.05, 2.2, .7], [.75, 0, .07], STEEL],
     ['box', [1.5, .9, .05], [0, 1.23, .42], DARK], ['box', [1.57, .07, .84], [0, 2.13, 0], WOOD]],
 };
+const LADDER = { metal: [['box', [.8, 2.9, .06], [0, -2.9, .45], '#59636a']], armored: [['box', [.8, 2.9, .06], [0, -2.9, .6], '#59636a'], ['box', [1.5, 1.6, .1], [0, .1, .7], '#59636a']] }; // what is left of a hatch's lid once it is open, in simple shapes: a ladder, and the armored one's upper half standing up
+export const isHatch = p => p.type.startsWith('hatch');
 export function shapesOf(p) {
+  if (isHatch(p) && (p.rolled || p.moving)) return [...SHAPES[p.type].slice(0, -1), ...(p.moving ? [] : LADDER[p.grade] ?? LADDER.metal)];
   if (kind(p) === 'shape') return [[p.type, p.size || [1, 1, 1], [0, 0, 0], p.color]];
   if (PIECES[p.type]?.base) { // drawn down to the ground when it is raised
     const depth = Math.min(Math.max(p.pos[1], .2), FOUNDATION_DEPTH) + SLAB;
@@ -156,29 +193,70 @@ function solids(p) {
     }
     return out;
   }
+  if (p.type === 'door.double' && p.swung) { // its halves stand open; only the frame is still in the way
+    const a = rad(LEAF.open), u = [Math.cos(a), Math.sin(a)], t = LEAF.thick / 2;
+    return [...shapesOf(p).filter(([, size]) => size[0] !== LEAF.wide).map(([, size, pos]) => prism(p, pos, size)), ...[-1, 1].map(s => ({
+      poly: [[0, -t], [LEAF.wide, -t], [LEAF.wide, t], [0, t]].map(([l, n]) => place(p, s * (LEAF.wide - l * u[0] + n * u[1]), l * u[1] + n * u[0])), lo: p.pos[1], hi: p.pos[1] + 2.7 }))];
+  }
+  if (PIECES[p.type].peak) return Array.from({ length: 6 }, (_, n) => prism(p, [0, n * .5, -EAVE + (n + .5) * RUN / 6], [SIDE * (1 - (n + .5) / 6), .5, RUN / 6]));
   if (kind(p) === 'roof') return Array.from({ length: 6 }, (_, n) => prism(p, [0, n * .5, -1.25 + n * .5], [3, .5, .5]));
+  if (shapesOf(p)[0]?.[0] === 'rim') {
+    const [, [, high], [, y]] = shapesOf(p)[0], o = plateOutline(p), inner = o.map(v => [0, 1].map(k => p.pos[k * 2] + (v[k] - p.pos[k * 2]) * (1 - RIM * 2 * Math.sqrt(3) / SIDE)));
+    return [...o.map((v, i) => { const n = (i + 1) % 3; return { poly: [v, o[n], inner[n], inner[i]], lo: p.pos[1] + y, hi: p.pos[1] + y + high }; }), ...shapesOf(p).slice(1).map(([, size, pos]) => prism(p, pos, size))];
+  }
   return shapesOf(p).map(([shape, size, pos]) => shape === 'tri' ? { poly: plateOutline(p), lo: p.pos[1] + pos[1], hi: p.pos[1] + pos[1] + size[1] } : prism(p, pos, size));
 }
+/**
+ * How a roof meets the roofs beside it, as the game does: ['left', 'right.0.triangle'] means nothing on its left and, on its right, a
+ * triangle roof going straight on. Angles are the game's: below 0 the two turn towards each other, above 0 away from each other, which needs no filler.
+ */
+export function roofJoins(p, parts = []) {
+  const foot = (o, s) => { const [x, z] = place(o, s * SIDE / 2, PIECES[o.type].peak ? -EAVE : -SIDE / 2); return [x, o.pos[1], z]; }, roofs = parts.filter(o => o !== p && kind(o) === 'roof');
+  return [['right', -1], ['left', 1]].flatMap(([side, s]) => { // the game's left and right, with the eave towards you
+    const next = roofs.filter(o => same(foot(o, -s), foot(p, s)));
+    return next.length ? next.map(o => { const turn = rad(yaw(o) - yaw(p)); return `${side}.${Math.round(Math.atan2(-s * Math.sin(turn), Math.cos(turn)) * 18 / Math.PI) * 10 + 0}.${PIECES[o.type].peak ? 'triangle' : 'square'}`; }) : [side];
+  });
+}
+/** The fillers of those joins as triangles in the roof's own space: its slope goes on to the line where it meets the neighbour's, half way between them. */
+export function roofFill(type, joins) {
+  const peak = PIECES[type].peak, deep = peak ? RUN : SIDE, z = peak ? -EAVE : -SIDE / 2;
+  return joins.flatMap(j => {
+    const [side, angle] = j.split('.'), s = side === 'left' ? 1 : -1, half = rad((180 - angle) / 2), from = rad(peak ? 60 : 90);
+    if (angle === undefined || half <= from + .01) return [];
+    const top = a => [s * (SIDE / 2 - deep / Math.tan(a)), STOREY, z + deep];
+    return [[[s * SIDE / 2, 0, z], top(from), top(half)]];
+  });
+}
 /** What a person walking around bumps into or stands on: upright prisms, and sloped triangles for stairs and roofs. */
-export function walkShapes(p) {
-  const k = kind(p), at = ([x, y, z]) => { const [a, b] = place(p, x, z); return [a, p.pos[1] + y, b]; };
+export function walkShapes(p, parts) {
+  const k = kind(p), at = ([x, y, z]) => { const [a, b] = place(p, x, z); return [a, p.pos[1] + y, b]; }, fill = () => roofFill(p.type, roofJoins(p, parts)).map(t => t.map(([x, y, z]) => at([x, y + .1, z])));
   if (k === 'stairs') {
     const { v, i } = data.pieces[p.type].mesh;
     return { prisms: [], tris: Array.from({ length: i.length / 3 }, (_, n) => [0, 1, 2].map(m => i[n * 3 + m] * 3).map(o => at([v[o], v[o + 1], v[o + 2]]))) };
   }
+  if (PIECES[p.type].peak) return { prisms: [], tris: [[[-1.5, .1, -EAVE], [1.5, .1, -EAVE], [0, 3.1, PEAK]].map(at), ...fill()] };
   if (k === 'roof') {
     const [a, b, c, d] = [[-1.5, .1, -1.5], [1.5, .1, -1.5], [1.5, 3.1, 1.5], [-1.5, 3.1, 1.5]].map(at);
-    return { prisms: [], tris: [[a, b, c], [a, c, d]] };
+    return { prisms: [], tris: [[a, b, c], [a, c, d], ...fill()] };
   }
   return { prisms: k ? solids(p) : [], tris: [] };
 }
-/** The space the game keeps clear when you place a deployable. */
-function clearance(p) {
-  const { c, e, round: circle } = data.items[p.type].volumes[0], lo = p.pos[1] + c[1] - e[1], hi = p.pos[1] + c[1] + e[1];
-  if (!circle) return { ...prism(p, [c[0], 0, c[2]], [e[0] * 2, 0, e[2] * 2]), lo, hi };
-  const [x, z] = place(p, c[0], c[2]);
-  return { poly: outline([x, 0, z], 0, 12, e[0]), lo, hi };
+const CIRCLE = 1 / Math.cos(Math.PI / 24); // a 24-sided outline drawn around the circle instead of inside it
+/**
+ * The shapes a deployable is checked with, all from the game. against: 'walls' or 'items' for the space it needs when it is placed, or
+ * 'solid' for what it keeps others out of once it stands. They differ: a furnace may come nearer to a wall than to another furnace.
+ */
+function shapesFor(p, against) {
+  const { volumes, solid, bounds } = data.items[p.type], list = against === 'solid' ? [solid ?? bounds] : volumes.filter(v => v[against]);
+  return (list.length ? list : [volumes[0]]).map(({ c, e, round: circle }) => {
+    const lo = p.pos[1] + c[1] - e[1], hi = p.pos[1] + c[1] + e[1];
+    if (!circle) return { ...prism(p, [c[0], 0, c[2]], [e[0] * 2, 0, e[2] * 2]), lo, hi };
+    const [x, z] = place(p, c[0], c[2]);
+    return { poly: outline([x, 0, z], 0, 24, e[0] * CIRCLE), lo, hi };
+  });
 }
+/** The box or circle that stops a deployable at walls while it is held: its drawn size, except where the game lets it nearer. */
+const bodyOf = type => { const item = data.items[type]; return item.volumes.find(v => v.walls && (v.round || type === 'autoturret')) ?? item.bounds; }; // a turret's gun turns, so only its stand counts
 const hits = (a, b) => a.lo < b.hi - .01 && b.lo < a.hi - .01 && cross(a.poly, b.poly, .01);
 const near = (a, b) => Math.abs(a.pos[0] - b.pos[0]) < 4.5 && Math.abs(a.pos[2] - b.pos[2]) < 4.5;
 const named = p => PIECES[p.type].name.toLowerCase();
@@ -189,12 +267,12 @@ export function blocker(part, parts) {
   if (!k || k === 'shape') return null;
   const close = PIECES[part.type].base && crowds(part, parts);
   if (close) return close;
-  const mine = k === 'item' ? [clearance(part)] : solids(part);
+  const mine = k === 'item' ? { item: shapesFor(part, 'items'), other: shapesFor(part, 'walls') } : { item: solids(part) };
   return parts.find(o => {
     const ok = kind(o);
     if (o === part || !ok || ok === 'shape' || (k !== 'item' && ok !== 'item') || !near(part, o)) return false;
-    const theirs = ok === 'item' ? [clearance(o)] : solids(o);
-    return mine.some(a => theirs.some(b => hits(a, b)));
+    const theirs = ok !== 'item' ? solids(o) : shapesFor(o, k === 'item' ? 'solid' : 'walls');
+    return (ok === 'item' ? mine.item : mine.other).some(a => theirs.some(b => hits(a, b)));
   }) ?? null;
 }
 
@@ -234,7 +312,7 @@ export function candidates(type, parts, turns = 0, ways = false) {
           c.out = !['wall', 'door'].includes(piece.kind) ? 0 : kind(host) === 'wall' ? (degrees(c.rot - yaw(host)) < 1 ? 1 : -1)
             : n[0] * (c.pos[0] - host.pos[0]) + n[2] * (c.pos[2] - host.pos[2]);
           if (m.step) c.way = turnBy(way.q, [0, 1, 0]);
-          if (type === 'door') c.half = turnBy(target.q, [-1, 0, 0]); // the half of the doorway this snap point is picked by (its selectCenter in the game)
+          if (piece.kind === 'door') c.half = turnBy(target.q, piece.sides ? [0, 1, 0] : [-1, 0, 0]); // the half of the doorway, frame or window this snap point is picked by (its selectCenter in the game)
           const key = c.pos.map(x => Math.round(x * 10)).join();
           const list = spots.get(key) ?? spots.set(key, []).get(key);
           const twin = list.find(o => { const d = degrees(o.rot - c.rot); return d < 1 || d > 359; });
@@ -248,7 +326,7 @@ export function candidates(type, parts, turns = 0, ways = false) {
     list.sort((a, b) => b.out - a.out || a.rot - b.rot);
     const { out: _, way, half, ...c } = list[turns % list.length];
     if (taken(c, parts)) continue;
-    if (ways && list.length > 1 && list.every(o => o.way || o.half)) c.ways = list.map(o => ({ rot: o.rot, way: o.way, half: o.half }));
+    if (ways && list.length > 1 && list.every(o => o.way || o.half)) c.ways = list.map(o => ({ rot: o.rot, way: o.way, half: o.half, flat: !!piece.sides && piece.kind === 'door' }));
     out.push(c);
   }
   return out;
@@ -257,12 +335,12 @@ export function candidates(type, parts, turns = 0, ways = false) {
  * Which way a piece stands when someone builds it on foot, looking along dir: of the ways its snap point allows, the one that
  * points along the view, so a wall shows you its soft side. The steps and directions are the game's; that the view decides is
  * from memory of the game's code. Nothing else turns a piece, except the rotate key.
- * A door instead follows the half of the doorway that is looked at, from eye to the spot at pos: the game has a snap point for each.
+ * A door, or anything else that hangs in a wall, instead follows the half of its opening that is looked at, from eye to the spot at pos: the game has a snap point for each.
  */
 export function facing(ways, dir, turns = 0, eye, pos) {
   let to = dir;
   if (ways[0].half) { // where the view meets the doorway, seen from its middle
-    const [x, , z] = ways[0].half, deep = dir[0] * z - dir[2] * x, t = ((pos[0] - eye[0]) * z - (pos[2] - eye[2]) * x) / deep;
+    const [x, , z] = ways[0].half, deep = dir[0] * z - dir[2] * x, t = ways[0].flat ? (pos[1] - eye[1]) / dir[1] : ((pos[0] - eye[0]) * z - (pos[2] - eye[2]) * x) / deep;
     to = eye.map((v, i) => v + dir[i] * (t > 0 && t < 50 ? t : 5) - pos[i]);
   }
   const along = w => (w.half ?? w.way).reduce((sum, v, i) => sum + v * (w.half && i === 1 ? 0 : to[i]), 0), first = ways.reduce((a, b) => along(b) > along(a) + 1e-6 ? b : a);
@@ -281,11 +359,19 @@ function taken(c, parts) {
         : other.base ? -gap > -.3 && -gap < FOUNDATION_DEPTH : Math.abs(gap) < .5;
       return clash && overlaps(p, c);
     }
+    if (piece.base && ok === 'wall') return walledIn(c, p);
+    if (k === 'wall' && other?.base) return walledIn(p, c);
     if (k !== ok) return false;
     if (k === 'wall') return same([p.pos[0], 0, p.pos[2]], [c.pos[0], 0, c.pos[2]]) && gap < other.height - .05 && -gap < piece.height - .05;
-    return same(p.pos, c.pos);
+    if (k === 'roof') { // a square and a triangle roof on one edge, going the same way, would lie in each other
+      const turn = Math.abs(degrees(yaw(p) - yaw(c) + 180) - 180), foot = o => { const [x, z] = place(o, 0, PIECES[o.type].peak ? -EAVE : -SIDE / 2); return [x, o.pos[1], z]; };
+      return same(p.pos, c.pos) || (turn < 1 && same(foot(p), foot(c)));
+    }
+    return same(p.pos, c.pos) && (k !== 'door' || slot(p) === slot(c));
   });
 }
+/** The kind of snap point something hangs from: a window has one for bars and another for an embrasure, so it can hold both. */
+const slot = p => data.pieces[p.type].sockets.find(s => s.male).type;
 
 // ---------- stability ----------
 /**
@@ -367,7 +453,10 @@ export function problems(parts, stable = stability(parts)) {
     if (stable[index] !== null && stable[index] < COLLAPSE) out.push({ index, text: `${PIECES[p.type].name} would collapse` });
     if (k === 'door' && !parts.some(w => w.type === PIECES[p.type].host && same(w.pos, p.pos))) out.push({ index, text: `${PIECES[p.type].name} has no ${PIECES[PIECES[p.type].host].name.toLowerCase()}` });
     if (PIECES[p.type]?.base && crowds(p, parts.slice(0, index))) out.push({ index, text: `${PIECES[p.type].name} is too close to another foundation` });
-    if (k === 'item') { const b = blocker(p, parts); if (b) out.push({ index, text: `${PIECES[p.type].name} overlaps a ${named(b)}` }); }
+    if (PIECES[p.type]?.base && parts.some(o => kind(o) === 'wall' && walledIn(p, o))) out.push({ index, text: `${PIECES[p.type].name} goes down where a wall stands` });
+    if (k === 'item') { const b = blocker(p, parts.filter((o, i) => i < index || kind(o) !== 'item')); // each was placed beside the earlier ones
+       if (b) out.push({ index, text: `${PIECES[p.type].name} overlaps a ${named(b)}` });
+       if (p.pos[1] > .05 && !parts.some(o => standsOn(p, o))) out.push({ index, text: `${PIECES[p.type].name} floats: there is no floor under it` }); }
   });
   return out;
 }
@@ -376,7 +465,7 @@ export function problems(parts, stable = stability(parts)) {
 const standsOn = (p, o) => kind(o) === 'plate' && Math.abs(o.pos[1] + SLAB - p.pos[1]) < .12 && cross(outline(p.pos, 0, 4, .05), plateOutline(o), 0);
 const hangsIn = (p, o) => o.type === PIECES[p.type].host && same(o.pos, p.pos);
 // Deployable snapping (Shift). The paddings are the game's: how far past flush a corner goes, and a box beside a box. How near counts is an estimate.
-const SNAP = .6, CORNER = { 'box.large': -.021 }, BESIDE = { 'box.large': -.001 };
+const SNAP = .6, CORNER = { 'box.large': -.021, sleepingbag: 0 }, BESIDE = { 'box.large': -.001, furnace: .01 };
 /** The upright sides something can be put against: { n: outward direction, at: middle, half: half its width, o: whose } in (x, z). */
 function sides(parts, y) {
   const out = [];
@@ -414,7 +503,7 @@ function snapped(part, parts, turns) {
     if (q === s || q.o === s.o || Math.abs(dot(q.n, s.n)) > .05) continue;
     const from = pos.map((v, i) => v - q.at[i]), across = dot(from, s.n), lo = -reach(back), hi = reach(s.n);
     const gap = dot(from, q.n) - reach(q.n.map(v => -v)), least = kind(q.o) === 'wall' ? -reach(q.n.map(v => -v)) : -.3 - reach(q.n.map(v => -v));
-    if (across + hi < -q.half + .02 || across + lo > q.half - .02 || gap < least || Math.abs(gap) > SNAP) continue;
+    if (across + hi < -q.half + .02 || across + lo > q.half - .02 || gap < least || gap > SNAP || (gap < -SNAP && kind(q.o) !== 'wall')) continue;
     if (!next || Math.abs(gap) < Math.abs(next.gap)) next = { q, gap };
   }
   if (next) move(next.q.n, next.gap - (kind(next.q.o) === 'wall' ? CORNER[part.type] ?? -.01 : beside(next.q.o)));
@@ -422,14 +511,47 @@ function snapped(part, parts, turns) {
     const t = [s.n[1], -s.n[0]], off = dot(pos.map((v, i) => v - s.at[i]), t);
     if (Math.abs(off) < .3) move(t, off);
   }
+  // a wall at another angle stops it too: back along the first wall until it only touches
+  const t = [s.n[1], -s.n[0]], box = bodyOf(part.type);
+  for (const q of all) {
+    const lean = dot(t, q.n);
+    if (kind(q.o) !== 'wall' || q.o === s.o || Math.abs(lean) < .05 || Math.abs(dot(q.n, s.n)) < .05 || dot([part.pos[0] - q.at[0], part.pos[2] - q.at[1]], q.n) < 0) continue; // only the face on the side that is aimed at
+    const gap = dot(pos.map((v, i) => v - q.at[i]), q.n) - (box.round ? box.e[0] : reach(q.n.map(v => -v)));
+    if (gap > -.001) continue;
+    const here = box.round ? { poly: outline([pos[0], 0, pos[1]], 0, 24, box.e[0] * CIRCLE), lo: part.pos[1] + .01, hi: part.pos[1] + box.e[1] * 2 } : prism({ pos: [pos[0], part.pos[1], pos[1]], rot }, [box.c[0], .01, box.c[2]], [box.e[0] * 2, box.e[1] * 2, box.e[2] * 2]);
+    if (solids(q.o).some(w => hits(here, w))) move(t, gap / lean);
+  }
   return { pos: [pos[0], part.pos[1], pos[1]], rot };
 }
+/**
+ * Placed freely (no Shift) and reaching into a wall: the same direction, moved straight out until it only touches, so it slides along the
+ * wall as you aim. Our own help at the user's request. Gives part itself when it is clear, or when no clear place is found.
+ */
+function guided(part, parts) {
+  const walls = sides(parts.filter(o => kind(o) === 'wall' && near(part, o)), part.pos[1]), { c, e, round: circle } = bodyOf(part.type), a = rad(part.rot);
+  const x = [Math.cos(a), -Math.sin(a)], z = [Math.sin(a), Math.cos(a)], dot = (u, v) => u[0] * v[0] + u[1] * v[1];
+  const from = [part.pos[0], part.pos[2]], body = pos => circle ? { poly: outline([pos[0], 0, pos[1]], 0, 24, e[0] * CIRCLE), lo: part.pos[1] + .01, hi: part.pos[1] + e[1] * 2 }
+    : prism({ pos: [pos[0], part.pos[1], pos[1]], rot: part.rot }, [c[0], .01, c[2]], [e[0] * 2, e[1] * 2, e[2] * 2]);
+  let pos = from;
+  for (let n = 0; n < 30; n++) {
+    let worst = null;
+    for (const s of walls) {
+      if (dot(from.map((v, i) => v - s.at[i]), s.n) < 0) continue; // the far face
+      const gap = dot(pos.map((v, i) => v - s.at[i]), s.n) - (circle ? e[0] : Math.abs(dot(s.n, x)) * e[0] + Math.abs(dot(s.n, z)) * e[2] - dot(s.n, x) * c[0] - dot(s.n, z) * c[2]);
+      if (gap < -.001 && (!worst || gap < worst.gap) && solids(s.o).some(w => hits(body(pos), w))) worst = { s, gap };
+    }
+    if (!worst) return { ...part, pos: [pos[0], part.pos[1], pos[1]] };
+    pos = pos.map((v, i) => v - worst.s.n[i] * worst.gap);
+  }
+  return part;
+}
+const ON_BUILDING = new Set(['cupboard', 'autoturret', 'guntrap']); // what stands under these must be part of a building; the others also accept the ground (the game's placement checks)
 // Where something solid must be under a deployable, beside its middle: [across, deep] in metres, read from the game's placement checks.
-const UNDER = { cupboard: [[.6, .43], [.6, -.38], [-.57, -.41], [-.58, .42]], 'box.large': [[0, .17], [0, -.17], [.17, 0], [-.17, 0]], 'box.small': [[.15, 0], [-.15, 0]] };
+const UNDER = { cupboard: [[.6, .43], [.6, -.38], [-.57, -.41], [-.58, .42]], 'box.large': [[0, .17], [0, -.17], [.17, 0], [-.17, 0]], 'box.small': [[.15, 0], [-.15, 0]], furnace: [[.031, .019], [-.128, -.29], [.254, -.284], [.283, .201], [-.202, .231]], guntrap: [[-.016, -.307], [-.164, .356], [.217, .356]], autoturret: [[0, -.595], [.418, .43], [-.438, .425]], sleepingbag: [[-.444, -.909], [.285, -.947], [.39, .46], [-.41, .502]] };
 /**
  * Where a deployable goes when placed on foot: looking from eye along dir, turned yaw degrees to face you. hit: { part, distance } of the piece
  * looked at, if any. Returns { pos, rot, why }, or null when there is nothing to stand on within reach (4 m in the game). Only floors,
- * foundations and the ground count. The tool cupboard has to be on a building. turns: quarter turns from the rotate key. snap: line it up with what is near.
+ * foundations and the ground count. The tool cupboard and the auto turret have to be on a building. turns: quarter turns from the rotate key. snap: line it up with what is near; without it, it only slides along walls it would reach into.
  */
 export function deployAt(type, parts, eye, dir, yaw, hit, turns = 0, snap = false) {
   if (type === 'cupboard') turns *= 2; // towards you or away, never sideways: reported by the user
@@ -437,11 +559,11 @@ export function deployAt(type, parts, eye, dir, yaw, hit, turns = 0, snap = fals
   if (far > 4) return null;
   const at = eye.map((v, i) => v + dir[i] * far), plate = far < down && kind(hit.part) === 'plate' ? hit.part : null, y = plate ? plate.pos[1] + SLAB : 0;
   if (far < down && (!plate || Math.abs(at[1] - y) > .08)) return null; // a wall, the side of a foundation or the ceiling
-  const free = { type, pos: [at[0], y, at[2]], rot: yaw + turns * 90 }, put = (snap && snapped(free, parts, turns)) || free;
+  const free = { type, pos: [at[0], y, at[2]], rot: yaw + turns * 90 }, put = (snap && snapped(free, parts, turns)) || guided(free, parts);
   const rot = degrees(Math.round(put.rot * 100) / 100), pos = put.pos.map(round), a = rot * Math.PI / 180;
   const floors = parts.filter(o => kind(o) === 'plate' && Math.abs(o.pos[1] + SLAB - y) < .12).map(plateOutline);
   const over = ([x, z]) => floors.some(f => cross(outline([pos[0] + Math.cos(a) * x + Math.sin(a) * z, 0, pos[2] - Math.sin(a) * x + Math.cos(a) * z], 0, 4, .01), f, 0));
-  const why = type === 'cupboard' && !plate ? 'Needs a floor or foundation' : plate && !(UNDER[type] ?? []).every(over) ? 'Too close to the edge' : '';
+  const why = ON_BUILDING.has(type) && !plate ? 'Needs a floor or foundation' : plate && !(UNDER[type] ?? []).every(over) ? 'Too close to the edge' : '';
   return { pos, rot, why };
 }
 /** Whether a deployable lost the floor it stood on: before are the parts as they were. One that never stood on a floor, such as on the ground, has nothing to lose. */
@@ -473,11 +595,14 @@ export function attached(part, parts) {
 }
 
 // ---------- materials ----------
+const BARS_RECIPE = { wood: 'wall.window.bars.wood', metal: 'wall.window.bars.metal', armored: 'wall.window.bars.toptier' };
+const DOUBLE_RECIPE = { wood: 'door.double.hinged.wood', metal: 'door.double.hinged.metal', armored: 'door.double.hinged.toptier' };
+const HATCH_RECIPE = p => `floor.${PIECES[p.type].sides === 3 ? 'triangle.' : ''}ladder.hatch${p.grade === 'armored' ? '.toptier' : ''}`;
 const DOOR_RECIPE = { wood: 'door.hinged.wood', metal: 'door.hinged.metal', armored: 'door.hinged.toptier' };
 export function costOf(p) {
   const k = kind(p), piece = data.pieces[p.type];
   if (k === 'item') return data.recipes[PIECES[p.type].icon];
-  if (k === 'door') return data.recipes[p.type === 'door' ? DOOR_RECIPE[p.grade] : 'wall.frame.garagedoor'] ?? [];
+  if (k === 'door') return data.recipes[isHatch(p) ? HATCH_RECIPE(p) : p.type.startsWith('embrasure') ? `shutter.metal.embrasure.${p.type.endsWith('h') ? 'a' : 'b'}` : p.type === 'bars' ? BARS_RECIPE[p.grade] : p.type === 'door.double' ? DOUBLE_RECIPE[p.grade] : p.type === 'door' ? DOOR_RECIPE[p.grade] : 'wall.frame.garagedoor'] ?? [];
   if (!piece || !data.grades[p.grade]) return [];
   // the game rounds each piece up; the small nudge undoes float error in multipliers such as 0.7
   const at = g => data.grades[g].cost.map(([item, n]) => [item, Math.ceil(n * piece.cost - 1e-4)]);

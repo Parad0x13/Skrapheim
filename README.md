@@ -41,10 +41,13 @@ Those models belong to Facepunch. They stay in `public/game-assets/`, which git 
 | Left click | Place |
 | Right click | Wheel for the building plan or hammer |
 | R | Turn the piece, or remove with the hammer |
-| Hold Shift while placing a box or tool cupboard | Snap to walls, corners and other deployables |
+| Hold Shift while placing a deployable | Snap to walls, corners and other deployables |
 | Numpad 1 to 4 | Build in wood, stone, sheet metal or armored |
-| E | Open or close a door |
+| E | Open or close a door or hatch |
+| W on a ladder | Climb up, or down while you look down |
 | F | Fly |
+| X | See through the building |
+| C | Show collision shapes |
 | T or Enter | Chat |
 | Esc | Menu, with save and load |
 

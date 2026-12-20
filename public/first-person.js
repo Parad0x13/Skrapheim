@@ -1,7 +1,8 @@
 // First person view: walk around the build on foot, and build with the hammer and the building plan.
 import * as THREE from 'three';
-import { BODY, DOOR, FAR, aimAt, inTheWay, flyStep, swingAt, swungOpen, tooHigh, walkStep, worldOf } from '/walk.js';
-import { GRADES, PIECES, deployAt, facing as turnTo } from '/model-snap.js';
+import { BODY, DOOR, FAR, aimAt, bare, inTheWay, flyStep, hatchAt, swingAt, swungOpen, tooHigh, walkStep, worldOf } from '/walk.js';
+import { GRADES, PIECES, deployAt, isHatch, facing as turnTo } from '/model-snap.js';
+import { foldHatch, swingDoor } from '/model-stage.js';
 import { sand } from '/model-assets.js';
 import { HORIZON, makeSky } from '/sky.js';
 import { openWheel } from '/wheel.js';
@@ -12,7 +13,11 @@ const TURN = .00165 / 100, REACH = 3;
 const HAMMER = { name: 'Hammer', icon: 'hammer' }, PLAN = { name: 'Building plan', icon: 'building.planner' };
 // what the Tab menu offers, and the hotbar until the user changes it
 const ITEMS = [...[['wood', 'Wooden door', 'door.hinged.wood'], ['metal', 'Sheet metal door', 'door.hinged.metal'], ['armored', 'Armored door', 'door.hinged.toptier']].map(([grade, name, icon]) => ({ name, icon, type: 'door', grade })),
-  ...['cupboard', 'box.large', 'box.small'].map(type => ({ name: PIECES[type].name, icon: PIECES[type].icon, type })), HAMMER, PLAN];
+  ...[['wood', 'Wooden double door', 'door.double.hinged.wood'], ['metal', 'Sheet metal double door', 'door.double.hinged.metal'], ['armored', 'Armored double door', 'door.double.hinged.toptier']].map(([grade, name, icon]) => ({ name, icon, type: 'door.double', grade })),
+  ...[['wood', 'Wooden window bars', 'wall.window.bars.wood'], ['metal', 'Metal window bars', 'wall.window.bars.metal'], ['armored', 'Armored window bars', 'wall.window.bars.toptier']].map(([grade, name, icon]) => ({ name, icon, type: 'bars', grade })),
+  ...[['h', 'Horizontal embrasure', 'a'], ['v', 'Vertical embrasure', 'b']].map(([way, name, icon]) => ({ name, icon: `shutter.metal.embrasure.${icon}`, type: `embrasure.${way}`, grade: 'metal' })),
+  ...[['metal', 'Ladder hatch', ''], ['armored', 'Armored ladder hatch', '.toptier']].flatMap(([grade, name, end]) => [{ name, icon: `floor.ladder.hatch${end}`, type: 'hatch', grade }, { name: name.replace('ladder', 'triangle ladder').replace('Ladder', 'Triangle ladder'), icon: `floor.triangle.ladder.hatch${end}`, type: 'hatch.triangle', grade }]),
+  ...['cupboard', 'box.large', 'box.small', 'furnace', 'autoturret', 'guntrap', 'sleepingbag'].map(type => ({ name: PIECES[type].name, icon: PIECES[type].icon, type })), HAMMER, PLAN];
 const BAG = 'walk-slots', HOTBAR = [null, null, null, null, HAMMER, PLAN];
 // ---------- settings, kept in this browser ----------
 const KEPT = 'walk-settings', settings = { look: 80, circle: 100, full: true }; // mouse sensitivity in percent, for looking around and in the round menus; full: fill the screen
@@ -26,13 +31,13 @@ function desert() {
 }
 /**
  * stage: from model-stage.js. host: the element around its canvas. pieces(): the visible parts as [{ part, object }].
- * build: what the tools do, from the editor: spots(type, turns), blocked(part) a reason or '', draw(part, look), place(part),
+ * build: what the tools do, from the editor: spots(type, turns), blocked(part) a reason or '', draw(part, look, open), xray() to see through walls or not, hits() to go through the collision views, place(part),
  * plan(current, choose) and hammer(part) the wheels' items, remove(part), name(), save(name, replace), list(), load(id), about(part) a line on a piece, health(part) { stable, health } for the bar above it.
  * from: where to stand, as given to onLeave(from) when the page is left or refreshed from here.
  * onClose(): when the view goes back to normal. Returns { close, reload, drop }; call reload() when the pieces were drawn again, and drop(parts) to show parts falling that are already gone.
  */
 export function openWalk(stage, host, { pieces, build, from, onLeave, onClose }) {
-  const cam = stage.camera, canvas = stage.renderer.domElement, held = new Set(), opened = new Map();
+  const cam = stage.camera, canvas = stage.renderer.domElement, held = new Set();
   const before = { position: cam.position.clone(), quaternion: cam.quaternion.clone(), target: stage.orbit.target.clone(), fov: cam.fov, near: cam.near, far: cam.far, back: stage.scene.background };
   let list = [], world, closed = false, last = 0, frame = 0, look = null;
 
@@ -46,12 +51,11 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
   stage.scene.background = far;
   stage.scene.fog = new THREE.Fog(far, 60, 260);
 
-  const isOpen = part => opened.get(part) ?? false, moving = new Map(), standing = part => moving.has(part) ? null : isOpen(part) ? swungOpen(part) : part; // where a door is now; one that moves is in nobody's way
-  const turned = new Map(); // how far each door is drawn open, in degrees
+  const isOpen = part => !!part.open, moving = new Map(), standing = part => moving.has(part) ? (isHatch(part) ? bare(part) : null) : isOpen(part) ? swungOpen(part) : part; // where a door is now; one that moves is in nobody's way
   let passing = null; // a door that swung into you: it lets you through until you are clear of it
   function reload() {
     list = pieces();
-    world = worldOf(list.filter(p => p.part !== passing).map(p => standing(p.part)).filter(Boolean));
+    world = worldOf(list.map(({ part }) => part !== passing ? standing(part) : isHatch(part) ? bare(part) : null).filter(Boolean));
   }
   reload();
   let slot = 0, type = 'foundation', grade = 'twig' /* what new pieces are made of */, turns = 0, spots = null, ghost = null, ghostKey = '', ghostPart = null, fault = '', wheel = null, spent = false /* Ctrl was for the wheel, so it does not crouch until pressed again */, seen = null, near = false, aimed = null /* the type the spots are for */;
@@ -76,7 +80,7 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
 
   const hud = document.createElement('div');
   hud.className = 'walk-hud';
-  hud.innerHTML = '<i class="cross"></i><div class="walk-health" hidden><span></span><span></span><i></i></div><p class="walk-note" role="status"></p>'
+  hud.innerHTML = '<i class="cross"></i><div class="walk-health" hidden><span></span><span></span><i></i></div><p class="walk-note" role="status"></p><span class="walk-height"></span>'
     + `<div class="hotbar">${HOTBAR.map((s, i) => `<span data-slot="${i + 1}"></span>`).join('')}</div>`;
   const slots = [...HOTBAR], picture = s => s ? `<img src="/icons/${s.icon}.png" alt="${s.name}">` : '';
   try {
@@ -128,7 +132,7 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     lit = { object: found.object, meshes: meshes(found.object).map((mesh, i) => [mesh, mesh.material, from[i]?.material]).filter(m => m[2]) };
     for (const [mesh, , next] of lit.meshes) mesh.material = next;
   }
-  const bar = hud.querySelector('.walk-health');
+  const bar = hud.querySelector('.walk-health'), heightNow = hud.querySelector('.walk-height');
   function health(found) {
     const { stable, health: points } = found ? build.health(found.part) : {};
     bar.hidden = !points;
@@ -175,23 +179,17 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
   };
   /** The door being looked at, unless something stands in front of it. */
   function door() {
-    const found = seen;
-    if (near && found?.part.type.startsWith('door')) return found;
-    // an open garage door is out of sight, so it is found by where it was
-    return list.find(p => p.part.type === 'door.garage' && isOpen(p.part) && Math.hypot(p.part.pos[0] - cam.position.x, p.part.pos[1] + 1.4 - cam.position.y, p.part.pos[2] - cam.position.z) < REACH) ?? null;
+    return near && seen && (seen.part.type.startsWith('door') || isHatch(seen.part)) ? seen : null; // an open garage door has to be aimed at too, rolled up at the top
   }
-  function pose({ part, object }, angle) {
-    if (part.type === 'door.garage') object.visible = !angle;
-    else { // around the hinge, on the side away from the handle
-      const turn = ((turned.get(part) ?? 0) - angle) * Math.PI / 180, hinge = new THREE.Vector3(DOOR.hinge[0], 0, DOOR.hinge[1]).applyQuaternion(object.quaternion).add(object.position), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-      object.position.sub(hinge).applyQuaternion(q).add(hinge);
-      object.quaternion.premultiply(q);
-    }
-    turned.set(part, angle);
+  function pose({ part, object }, angle, other) {
+    if (part.type !== 'door.garage') return swingDoor(object, part, angle, other);
+    light(null); // swapped for the game's rolled-up model, or back
+    object.clear();
+    object.add(...build.draw(part, '', !!angle).children.slice());
   }
   function swing(p, open) {
     if (moving.has(p.part)) return; // as in the game, it finishes first
-    opened.set(p.part, open);
+    build.swing(p.part, open); // kept in the build, so it is saved with it
     if (p.part.type === 'door.garage') { pose(p, open ? DOOR.open : 0); return stand(p.part); }
     moving.set(p.part, 0);
     reload();
@@ -218,11 +216,11 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
       flyStep(body, { x: x * pace, y: rise * pace, z: z * pace }, dt);
     }
     const speed = (low || body.low ? BODY.crouch : fast || auto ? BODY.run : BODY.walk) / (Math.hypot(ahead, right) || 1);
-    const want = { x: (right * c - ahead * s) * speed, z: (-right * s - ahead * c) * speed, jump: leap, low };
+    const want = { x: (right * c - ahead * s) * speed, z: (-right * s - ahead * c) * speed, jump: leap, low, climb: ahead * (pitch < -.6 ? -1 : 1) * BODY.climb }; // on a ladder, looking down turns forward into down
     leap = false;
     for (const [part, time] of moving) {
-      const p = list.find(p => p.part === part), { angle, done } = swingAt(isOpen(part), time + dt);
-      if (p) pose(p, angle);
+      const p = list.find(p => p.part === part), lid = isHatch(part) && (hatchAt(part, isOpen(part), time + dt) ?? { done: true }), { angle, other, done } = lid || swingAt(isOpen(part), time + dt, part.type === 'door.double');
+      if (p) { if (lid?.parts) foldHatch(p.object, lid); else if (lid) { light(null); p.object.clear(); p.object.add(...build.draw(part, '').children.slice()); } else pose(p, angle, other); }
       if (done || !p) { moving.delete(part); stand(part); } else moving.set(part, time + dt);
     }
     if (passing) { const now = list.some(p => p.part === passing) && standing(passing); if (!now || !inTheWay(now, body)) { passing = null; reload(); } }
@@ -253,6 +251,8 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     note(menuBox || chatting ? '' : !locked() && !hud.dataset.free ? 'Click to look around with the mouse' : wheel ? '' : fault ? fault : under && !told ? build.about(seen.part) : '');
     hud.dataset.door = look ? (isOpen(look.part) ? 'open' : 'shut') : '';
     hud.dataset.ghostRot = ghostPart?.rot ?? '';
+    const high = `Height ${Math.max(0, body.y - .1).toFixed(1)} m`; // a floor's top is 10 cm above the height it is built at, which is the one shown
+    if (heightNow.textContent !== high) heightNow.textContent = high;
     hud.dataset.at = [body.x, body.y, body.z].map(v => v.toFixed(2)).join(' ');
     hud.dataset.ghost = ghostPart ? `${ghostPart.type} ${ghostPart.pos.join(' ')}` : '';
     stage.draw();
@@ -268,7 +268,7 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     try { canvas.requestPointerLock(raw ? { unadjustedMovement: true } : undefined)?.catch?.(again); } catch (e) { again(e); }
   };
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
-  const USED = /^(Key[WASDERF]|Digit[1-6]|Numpad[1-4]|Space|(Shift|Control)(Left|Right))$/;
+  const USED = /^(Key[WASDERFXC]|Digit[1-6]|Numpad[1-4]|Space|(Shift|Control)(Left|Right))$/;
   const ducking = () => held.has('ControlLeft') || held.has('ControlRight');
   /** Fills the screen with the view. Where the browser allows it, Esc still comes here instead of ending fullscreen (holding it does). */
   async function fill() {
@@ -276,7 +276,7 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     try {
       await host.requestFullscreen({ navigationUI: 'hide' });
       if (closed) return unfill();
-      await navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyR', 'KeyF', 'KeyT', ...'123456'].map(k => /\d/.test(k) ? `Digit${k}` : k).concat([1, 2, 3, 4].map(n => `Numpad${n}`))); // or Ctrl+W, crouching ahead, closes the tab
+      await navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyX', 'KeyC', ...'123456'].map(k => /\d/.test(k) ? `Digit${k}` : k).concat([1, 2, 3, 4].map(n => `Numpad${n}`))); // or Ctrl+W, crouching ahead, closes the tab
     } catch { /* stays in the page */ }
   }
   function unfill() {
@@ -552,6 +552,8 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     e.preventDefault();
     if (waiting) begin();
     if (e.code === 'KeyF') { if (!e.repeat) flying = !flying; return; }
+    if (e.code === 'KeyC') { if (!e.repeat) { light(null); build.hits(); } return; }
+    if (e.code === 'KeyX') { if (!e.repeat) { light(null); build.xray(); } return; }
     if (e.code === 'KeyE') { if (!e.repeat && look) swing(look, !isOpen(look.part)); return; }
     if (e.code === 'KeyR') { // as in the normal view: turns the piece in hand, or removes what the hammer points at
       if (e.repeat || wheel) return;
@@ -648,7 +650,6 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
     reload() {
       spots = null;
       reload();
-      for (const p of list) if (turned.get(p.part)) { const angle = turned.get(p.part); turned.delete(p.part); pose(p, angle); } // freshly drawn doors are shut
     },
     close() {
       if (closed) return;
@@ -659,7 +660,6 @@ export function openWalk(stage, host, { pieces, build, from, onLeave, onClose })
       light(null);
       for (const f of falling) f.object.removeFromParent();
       host.removeEventListener('mousedown', press);
-      for (const p of list) if (turned.get(p.part)) pose(p, 0);
       removeEventListener('keydown', down, true);
       removeEventListener('keyup', up, true);
       removeEventListener('blur', stop);

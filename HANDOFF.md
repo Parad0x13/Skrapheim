@@ -1,27 +1,29 @@
 # Handover
 
-Written 2026-12-19. `README.md` says what Skrapheim is and how to run it. `CLAUDE.md` has the standing instructions and how each part works, so this file only covers where things stand.
+Written 2026-12-20. `README.md` says what Skrapheim is and how to run it. `CLAUDE.md` has the standing instructions and how each part works, so this file only covers where things stand.
 
 This repository is public. Write everything in it for strangers to read.
 
 ## Where things stand
 
-Everything below works and is finished:
+The 3D base builder, the first person view, the step by step player and the chat all work. New since the last handover:
 
-- 3D base builder with the game's snapping, collisions, stability, costs and protection, and a step by step player
-- First person view: building plan, hammer, doors, material choice on the numpad, save and load
-- Tab menu with three doors, the tool cupboard and two boxes, dragged onto the hotbar
-- Deployables placed on foot, with Shift snapping to walls, corners and other deployables
-- Topics on building grades and stability
-- Public on GitHub with a README, an MIT-0 license and a notice that AI helped make it
+- **Pieces:** double doors, window bars, embrasures, triangle roofs, triangle floor frames, ladder hatches, the auto turret and the shotgun trap. Roofs side by side join as in the game.
+- **Doors and hatches:** they move as in the game and stay open or shut when a build is saved. Open hatches can be climbed.
+- **Walking uses the game's own collision shapes.** C shows them, and X makes the building see-through. Placing pieces still uses simpler shapes.
+- **Tab menu:** also has the new doors, bars, embrasures, hatches, turret and trap, plus the furnace and sleeping bag.
+- **Chat:** every message sent from an open model brings the build along, so Claude can see it. `MARK_A`, `MARK_B` and so on keep a copy, and `tools/diff-models.mjs` compares two.
 
 ## Known problems
 
-- The 3D views in both topics are broken: their builds (`starter-2x1`, `stability-overhang`, `stability-repair`) were deleted, and `models/` is no longer in git. `node tools/check-rules.mjs --write` needs `starter-2x1` too. **Suggested next step:** restore them in a tracked folder for topic builds, apart from personal saves and out of the load list. Not decided yet.
-- Not tested: real fullscreen, and the frame rate on an ordinary player's PC.
+- The 3D views in both topics are broken: their builds (`starter-2x1`, `stability-overhang`, `stability-repair`) are not in the repository, because `models/` is ignored. `node tools/check-rules.mjs --write` needs `starter-2x1` too. **Suggested next step:** restore them in a tracked folder for topic builds, apart from personal saves and out of the load list. Not decided yet.
+- Turrets and shotgun traps are only drawn. They don't shoot, and their range is not shown.
+- Two square roofs that cross at an outer corner are not joined.
+- Not tested: real fullscreen, and the frame rate on an ordinary player's PC. On foot, opening and climbing were tried in the browser only with the square sheet metal hatch; the others were checked in pictures and by `tools/check-walk.mjs`.
 
 ## Not confirmed in the game
 
+- Ladder climbing: the speed and the controls are estimates.
 - How near a deployable must be before Shift snaps it. 60 cm is an estimate.
 - Why the tool cupboard only turns 180 degrees. The game's file says 90; the 180 comes from playing.
 - Which way walls, roofs and stairs face when placed on foot.
@@ -30,8 +32,9 @@ Everything below works and is finished:
 
 ## Ideas not started
 
-- More deployables in the Tab menu, such as the furnace, workbench and sleeping bag, which the builder already has
-- Six building plan pieces that are still missing
+- The workbench and garage doors in the Tab menu; the normal view already has them
+- Four building plan pieces that are still missing: steps, ramp and both spiral stairs
+- Showing what a turret covers
 - Slopes and uneven ground
 - Topics on doors and raid costs, electricity, and maps
 
@@ -42,6 +45,7 @@ Run these after changing the building or walking code:
 ```
 node tools/check-rules.mjs
 node tools/check-walk.mjs
+node tools/check-walk.mjs --simple
 ```
 
 The browser tests used during development were temporary and are not in the repository. `CLAUDE.md` has a warning to read before writing new ones.

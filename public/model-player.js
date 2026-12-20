@@ -79,7 +79,7 @@ export function openPlayer(host, stage, tags, { steps, asked, options, onStep, o
     let mover = null;
     group.clear();
     const put = (part, look, text) => {
-      const o = buildPart(part, { ...options(), look });
+      const o = buildPart(part, { ...options(), look, parts: up.map(u => u.part) });
       if (!o) return null;
       group.add(o);
       o.updateMatrixWorld(true);

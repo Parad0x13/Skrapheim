@@ -242,9 +242,10 @@ main.full { padding: 0; overflow: hidden; }
 .walk-health { position: absolute; left: 50%; top: 20.6cqh; width: max(20.8cqh, 190px); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: .25cqh; font: 700 max(1.55cqh, 13px)/1 "Roboto Condensed", var(--head); font-stretch: 85%; text-transform: uppercase; text-shadow: 0 0 2px #0006; white-space: nowrap; }
 .walk-health[hidden] { display: none; }
 .walk-health i { flex: 0 0 100%; height: max(1.4cqh, 10px); background: #fff; }
+.walk-height { position: absolute; left: 12px; top: 10px; font: 600 16px var(--head); opacity: .85; }
 .walk-note { top: calc(50% + 28px); font: 600 20px var(--head); }
 /* the chat box in first person: whole with Enter, only the messages when one comes in */
-.walking > .chat { display: none; position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 15vh; width: min(760px, calc(100% - 24px)); padding: 0 14px 14px; border: 0; border-radius: 8px; background: #20211eee; }
+.walking > .chat { display: none; position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 15vh; width: 50vw; min-width: min(480px, calc(100% - 24px)); padding: 0 14px 14px; border: 0; border-radius: 8px; background: #20211eee; }
 .walking > .chat :is(#chat-input, .primary, .msg.user) { border-radius: 5px; }
 .walking > .chat.open, .walking > .chat.peek { display: block; }
 .walking > .chat > * { max-width: none; }

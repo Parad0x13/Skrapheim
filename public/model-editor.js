@@ -15,11 +15,11 @@ const keyOf = m => JSON.stringify([m.title, m.summary || '', m.parts]);
 const kindOf = p => PIECES[p?.type]?.kind;
 const isFree = p => ['item', 'shape'].includes(kindOf(p));
 const GROUPS = [
-  ['Doors', ['door']], // everything else in a base comes from the building plan's wheel
+  ['Doors and bars', ['door']], // everything else in a base comes from the building plan's wheel
   ['Deployables', ['item']],
   ['Shapes', ['shape']],
 ];
-const ITEMS = { wood: 'Wood', stones: 'Stones', 'metal.fragments': 'Metal fragments', 'metal.refined': 'High quality metal', cloth: 'Cloth', gears: 'Gears', scrap: 'Scrap', lowgradefuel: 'Low grade fuel' };
+const ITEMS = { wood: 'Wood', stones: 'Stones', 'metal.fragments': 'Metal fragments', 'metal.refined': 'High quality metal', cloth: 'Cloth', gears: 'Gears', scrap: 'Scrap', lowgradefuel: 'Low grade fuel', 'ladder.wooden.wall': 'Wooden ladder' };
 const percent = v => `${Math.round(v * 100)}%`;
 // red at collapse, through amber, to green at full stability
 const stableColor = v => `#${new THREE.Color().setHSL(Math.min(1, Math.max(0, v)) * .33, .6, .42).getHexString()}`;
@@ -37,7 +37,7 @@ function hintFor(tool) {
   const needs = (k === 'plate' && !piece.base) || k === 'roof' ? 'Needs a wall to attach to. '
     : k === 'wall' ? 'Needs a foundation or floor. ' : k === 'stairs' ? 'Needs a square foundation or floor, and an open floor above to walk out. '
     : k === 'door' ? `Needs a ${PIECES[piece.host].name.toLowerCase()}. ` : '';
-  return `${needs}Point at an open spot and click. ${k === 'plate' ? '' : `R ${k === 'wall' || k === 'door' ? 'swaps its hard and soft sides' : 'turns it'}, `}Esc puts it away.${BUILDING.includes(tool) ? ' Hold right-click for the building wheel and left-click a piece in it.' : ''}`;
+  return `${needs}Point at an open spot and click. ${k === 'plate' ? '' : `R ${k === 'wall' || (k === 'door' && piece.host !== 'wall.window' && !piece.sides) ? 'swaps its hard and soft sides' : 'turns it'}, `}Esc puts it away.${BUILDING.includes(tool) ? ' Hold right-click for the building wheel and left-click a piece in it.' : ''}`;
 }
 
 /**
@@ -95,6 +95,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
         <label>Show <select id="m-cut"></select></label>
         <label>Look <select id="m-look">${gameModels ? '<option value="game">Game models</option>' : ''}<option value="plain">Simple shapes</option><option value="stability">Stability</option></select></label>
         <label title="See through the walls nearest to you (X)"><input type="checkbox" id="m-xray"> X-ray</label>
+        ${gameModels ? '<label title="The game\'s own collision shapes (C). Orange stops everything, blue only people walking, purple only building">Collision <select id="m-hits"><option value="0">Off</option><option value="1">Over models</option><option value="2">Only</option></select></label>' : ''}
         <label><input type="checkbox" id="m-soft"> Soft sides in red</label>
         <label title="The order the pieces were placed in"><input type="checkbox" id="m-order"> Build order</label>
         <button type="button" class="round" data-do="walk" title="First person: walk around the build" aria-label="First person"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.6 3.4-7.5 8-7.5s8 2.9 8 7.5z"/></svg></button>
@@ -139,7 +140,16 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     });
     inspector();
   }
-  let walker = null;
+  let walker = null, hits = 0; // hits: the collision shapes, 1 over the models and 2 instead of them
+  function cycleHits() {
+    if (!gameModels) return 0;
+    hits = (hits + 1) % 3;
+    $('#m-hits').value = hits;
+    refresh();
+    return hits;
+  }
+  /** X-ray on foot: every wall, door, floor and roof is see-through, so what is inside shows from anywhere. */
+  const seeThrough = p => xray && !!walker && ['wall', 'door', 'roof', 'plate'].includes(kindOf(p)) && !PIECES[p.type].base;
   const nameOf = p => `${GRADES[p.grade] ? `${GRADES[p.grade].name} ` : ''}${PIECES[p.type].name.toLowerCase()}`;
   // what the hammer and the building plan do in first person; like the game, new pieces are twig unless another grade was chosen
   const onFoot = {
@@ -148,14 +158,17 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
       return candidates(type, doc.parts, turns, true).filter(c => visibleAt(c, cut)).map(c => PIECES[type].base && !heights.includes(c.pos[1]) ? { ...c, rare: true } : c);
     },
     blocked: part => { const o = blocker(part, doc.parts); return !o ? '' : PIECES[part.type].base && PIECES[o.type].base ? 'Too close to another foundation' : `The ${PIECES[o.type].name.toLowerCase()} is in the way`; },
-    draw: (part, as) => buildPart(part, { soft, plain: look !== 'game', look: as }),
+    draw: (part, as, open) => buildPart(part, { parts: doc.parts, hits, soft, plain: look !== 'game', look: as || (seeThrough(part) ? 'ghost-xray' : ''), open }),
+    hits: cycleHits,
+    xray() { xray = $('#m-xray').checked = !xray; refresh(); return xray; },
+    swing(part, open) { if (open) part.open = true; else delete part.open; status(); }, // saved with the build, but not a step to undo
     place: part => collapsing(() => doc.parts.push(clone(part))),
     plan: (type, grade, choose) => planItems(type, () => grade, choose),
     remove: part => removeParts([doc.parts.indexOf(part)]),
     name: () => doc.title === 'Untitled model' ? '' : doc.title,
     save: saveAs, list: builds, load, discard, picture,
     hammer: part => hammerItems([doc.parts.indexOf(part)]),
-    health: part => ({ stable: stable[doc.parts.indexOf(part)], health: (GRADES[part.grade] && PIECES[part.type].grades ? data.grades[part.grade] : data.items[part.type])?.health }),
+    health: part => ({ stable: stable[doc.parts.indexOf(part)], health: data.pieces[part.type]?.health?.[part.grade] ?? (GRADES[part.grade] && PIECES[part.type].grades ? data.grades[part.grade] : data.items[part.type])?.health }),
     about: part => { const s = stable[doc.parts.indexOf(part)]; return `${nameOf(part)}${s == null ? '' : `, ${percent(s)} stability`}`; },
   };
   const KEPT = 'walk-resume'; // where you stood when the page was refreshed in first person
@@ -163,13 +176,13 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     setTool('hammer'); // also ends the step player and drops the selection
     if (xray) { xray = $('#m-xray').checked = false; refresh(); }
     grid.visible = false;
-    walker = openWalk(stage, $('#m-stage'), { pieces: () => objects.flatMap((object, i) => object ? [{ object, part: doc.parts[i] }] : []), build: onFoot, from, onLeave: at => { try { sessionStorage.setItem(KEPT, JSON.stringify({ ...at, hash: location.hash })); } catch { /* starts over instead */ } }, onClose: () => { walker = null; grid.visible = true; if (!stage.dead) refresh(); } });
+    walker = openWalk(stage, $('#m-stage'), { pieces: () => objects.flatMap((object, i) => object ? [{ object, part: doc.parts[i] }] : []), build: onFoot, from, onLeave: at => { try { sessionStorage.setItem(KEPT, JSON.stringify({ ...at, hash: location.hash })); } catch { /* starts over instead */ } }, onClose: () => { walker = null; xray = $('#m-xray').checked = false; grid.visible = true; if (!stage.dead) refresh(); } });
   }
   function pickOut(list) { group = list.length > 1 ? list : []; selected = list.length === 1 ? list[0] : -1; }
 
   // ---------- drawing ----------
   let objects = []; // objects[i] draws doc.parts[i]; null when hidden or unknown
-  const drawOptions = (p, i) => ({ soft, plain: look !== 'game', tint: look === 'stability' ? (stable[i] == null ? '#6b6c66' : stableColor(stable[i])) : undefined });
+  const drawOptions = (p, i) => ({ parts: doc.parts, hits, soft, plain: look !== 'game', tint: look === 'stability' ? (stable[i] == null ? '#6b6c66' : stableColor(stable[i])) : undefined });
   function rebuild() {
     stable = stability(doc.parts);
     faults = problems(doc.parts, stable);
@@ -177,7 +190,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     stage.content.clear();
     objects = doc.parts.map((p, i) => {
       if (!visibleAt(p, cut)) return null;
-      const o = buildPart(p, { ...drawOptions(p, i), look: lookOf(i) });
+      const o = buildPart(p, { ...drawOptions(p, i), look: seeThrough(p) ? 'ghost-xray' : lookOf(i) });
       if (o) { o.userData.index = i; stage.content.add(o); }
       return o;
     });
@@ -189,8 +202,8 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     }
     number();
     front = new Set();
-    findFront = xray ? frontLayer(doc.parts, i => !!objects[i]) : null;
-    if (xray) updateFront();
+    findFront = xray && !walker ? frontLayer(doc.parts, i => !!objects[i]) : null;
+    if (findFront) updateFront();
     spots = null;
     lastKey = '';
     stage.relight();
@@ -305,7 +318,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
         <div class="three">${shape ? ['Tilt X', 'Turn Y', 'Tilt Z'].map((a, i) => num(`rot.${i}`, a, rot[i], 5)).join('') : num('rot.1', 'Turn', rot[1], 5)}</div>` : ''}
       ${shape ? `<div class="three">${['Width', 'Height', 'Depth'].map((a, i) => num(`size.${i}`, a, (p.size || [1, 1, 1])[i], .1)).join('')}</div>
         <label class="field">Colour<input type="color" data-set="color" value="${esc(p.color || '#b0623f')}"></label>` : ''}
-      <div class="stack">${turned(p, doc.parts).why?.startsWith('The game') ? '' : `<button type="button" class="ask" data-do="turn">${['wall', 'door'].includes(kindOf(p)) ? 'Flip sides' : 'Turn'} (E)</button>`}
+      <div class="stack">${turned(p, doc.parts).why?.startsWith('The game') ? '' : `<button type="button" class="ask" data-do="turn">${['wall', 'door'].includes(kindOf(p)) && !PIECES[p.type].sides ? 'Flip sides' : 'Turn'} (E)</button>`}
       ${isFree(p) ? '<button type="button" class="ask" data-do="copy">Duplicate</button>' : ''}
       <button type="button" class="ask" data-do="remove">Remove</button></div>`;
   }
@@ -326,7 +339,9 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     player?.close();
     if (!from.length) return;
     to.push(JSON.stringify(doc.parts));
+    const spot = p => JSON.stringify([p.type, p.pos, p.rot]), doors = new Map(doc.parts.filter(p => kindOf(p) === 'door').map(p => [spot(p), p.open]));
     doc.parts = JSON.parse(from.pop());
+    for (const p of doc.parts) if (doors.has(spot(p))) { if (doors.get(spot(p))) p.open = true; else delete p.open; } // doors stay as you left them
     pickOut([]);
     refresh();
   }
@@ -400,7 +415,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     clearGhost();
     if (part) {
       ghostPart = part;
-      ghost = buildPart(part, { soft, plain: look !== 'game', look: blocker(part, doc.parts) ? 'ghost-blocked' : 'ghost' });
+      ghost = buildPart(part, { parts: doc.parts, soft, plain: look !== 'game', look: blocker(part, doc.parts) ? 'ghost-blocked' : 'ghost' });
       stage.scene.add(ghost);
     }
     hint();
@@ -580,7 +595,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
   }
   /** Every build that can be opened: [{ id, title, parts, note }]. id is null for the unsaved one, and aside:<n> for older unsaved ones. */
   async function builds() {
-    const all = (await api('/api/models')).filter(m => !m.error).map(m => ({ id: m.id, title: m.title, parts: m.parts.length, note: m.id === id ? (changed() ? 'open now, goes back to the saved one' : 'open now') : draftOf(m.id) ? 'has unsaved changes' : '' }));
+    const all = (await api('/api/models')).filter(m => !m.error && m.id !== 'live-build').map(m => ({ id: m.id, title: m.title, parts: m.parts.length, note: m.id === id ? (changed() ? 'open now, goes back to the saved one' : 'open now') : draftOf(m.id) ? 'has unsaved changes' : '' }));
     const loose = id && draftOf('new');
     return [...(loose?.parts?.length ? [{ id: null, title: loose.title, parts: loose.parts.length, note: 'never saved' }] : []), ...aside().map((m, i) => ({ id: `aside:${i}`, title: m.title, parts: m.parts.length, note: 'never saved' })).reverse(), ...all.sort((a, b) => a.title.localeCompare(b.title))];
   }
@@ -703,6 +718,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     if (t.id === 'm-grade') grade = t.value;
     else if (t.id === 'm-cut') { cut = Number(t.value); pickOut([]); refresh(); }
     else if (t.id === 'm-look') { look = t.value; refresh(); }
+    else if (t.id === 'm-hits') { hits = Number(t.value); refresh(); }
     else if (t.id === 'm-xray') { xray = t.checked; refresh(); }
     else if (t.id === 'm-order') { order = t.checked; refresh(); }
     else if (t.id === 'm-soft') { soft = t.checked; refresh(); }
@@ -745,6 +761,7 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
     }
     if (k === 'escape') setTool('hammer');
     else if (k === 'f') stage.fit();
+    else if (k === 'c') cycleHits();
     else if (k === 'x') { xray = $('#m-xray').checked = !xray; refresh(); }
     else if (k === 'delete' || k === 'backspace') DO.remove();
     else if ((k === 'r' || k === 'e') && PIECES[tool]) { turns++; spots = null; lastKey = ''; moveGhost(); }
@@ -781,6 +798,13 @@ export function mountEditor(el, model, { fresh, api, onLabel, onSaved, onDeleted
       let away = 8, all = placed(away);
       while (away < 100 && all.some(p => blocker(p, doc.parts))) all = placed(away += 1.5);
       collapsing(() => doc.parts.push(...all));
+    },
+    /** The build as it is now, saved or not. */
+    parts: () => clone(doc.parts),
+    /** Where someone on foot stands and which way they look, or ''. */
+    standing() {
+      const at = walker?.at();
+      return at ? `at x,z ${at.x.toFixed(1)}, ${at.z.toFixed(1)} facing ${(-Math.sin(at.yaw)).toFixed(2)}, ${(-Math.cos(at.yaw)).toFixed(2)}` : '';
     },
     /** A model file changed on disk: take it when there is nothing to lose, otherwise ask. */
     onDisk(models) {

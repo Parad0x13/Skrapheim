@@ -24,11 +24,22 @@ OUT = Path(__file__).resolve().parent.parent / 'public' / 'building-data.js'
 CORE = 'assets/prefabs/building core/{0}/{0}.prefab'
 PIECES = {n: (CORE.format(n), 'prefabs') for n in (
     'foundation', 'foundation.triangle', 'wall', 'wall.doorway', 'wall.window', 'wall.frame', 'wall.half', 'wall.low',
-    'floor', 'floor.triangle', 'floor.frame', 'roof')}
+    'floor', 'floor.triangle', 'floor.frame', 'floor.triangle.frame', 'roof', 'roof.triangle')}
 PIECES['stairs.l'] = ('assets/prefabs/building core/stairs.l/block.stair.lshape.prefab', 'prefabs')
 PIECES['stairs.u'] = ('assets/prefabs/building core/stairs.u/block.stair.ushape.prefab', 'prefabs')
 PIECES['door'] = ('assets/prefabs/building/door.hinged/door.hinged.metal.prefab', 'prefabs')
 PIECES['door.garage'] = ('assets/prefabs/building/wall.frame.garagedoor/wall.frame.garagedoor.prefab', 'prefabs')
+DOUBLE = 'assets/prefabs/building/door.double.hinged/door.double.hinged.{0}.prefab'
+PIECES['door.double'] = (DOUBLE.format('metal'), 'prefabs')
+BARS = 'assets/prefabs/building/wall.window.bars/wall.window.bars.{0}.prefab'
+PIECES['bars'] = (BARS.format('metal'), 'prefabs')
+for ours, theirs in (('h', 'a'), ('v', 'b')):  # horizontal and vertical
+    PIECES[f'embrasure.{ours}'] = (f'assets/prefabs/building/wall.window.embrasure/shutter.metal.embrasure.{theirs}.prefab', 'prefabs')
+HATCHES = {'hatch': {'metal': 'floor.ladder.hatch/floor.ladder.hatch', 'armored': 'floor.ladder.hatch.toptier/floor.ladder.hatch.toptier'},
+           'hatch.triangle': {'metal': 'floor.triangle.ladder.hatch/floor.triangle.ladder.hatch', 'armored': 'floor.ladder.hatch.toptier/floor.triangle.ladder.hatch.toptier'}}
+HATCHES = {n: {g: f'assets/prefabs/building/{p}.prefab' for g, p in v.items()} for n, v in HATCHES.items()}
+for n, v in HATCHES.items():
+    PIECES[n] = (v['metal'], 'prefabs')
 # stairs keep their collision shape in the prefab of each grade
 MESHES = {n: p.replace('.prefab', '.stone.prefab') for n, (p, _) in PIECES.items() if n.startswith('stairs')}
 ITEMS = {
@@ -37,11 +48,18 @@ ITEMS = {
     'workbench': ('assets/prefabs/deployable/tier 1 workbench/workbench1.deployed.prefab', 'prefabs'),
     'box.large': ('assets/prefabs/deployable/large wood storage/box.wooden.large.prefab', 'bootstrap'),
     'furnace': ('assets/prefabs/deployable/furnace/furnace.prefab', 'bootstrap'),
+    'autoturret': ('assets/prefabs/npc/autoturret/autoturret_deployed.prefab', 'prefabs'),
+    'guntrap': ('assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab', 'prefabs'),
     'sleepingbag': ('assets/prefabs/deployable/sleeping bag/sleepingbag_leather_deployed.prefab', 'bootstrap'),
 }
+WALLS, BLOCKS = 1 << 21, 1 << 29  # the game's Construction and Prevent Building layers: building pieces, and what deployables keep others out with
 GRADES = {'twigs': 'twig', 'wood': 'wood', 'stone': 'stone', 'metal': 'metal', 'toptier': 'armored'}
-RECIPES = ['cupboard.tool', 'box.wooden', 'box.wooden.large', 'workbench1', 'furnace', 'sleepingbag',
-           'door.hinged.wood', 'door.hinged.metal', 'door.hinged.toptier', 'wall.frame.garagedoor']
+RECIPES = ['cupboard.tool', 'box.wooden', 'box.wooden.large', 'workbench1', 'furnace', 'autoturret', 'sleepingbag',
+           'door.hinged.wood', 'door.hinged.metal', 'door.hinged.toptier', 'wall.frame.garagedoor',
+           'door.double.hinged.wood', 'door.double.hinged.metal', 'door.double.hinged.toptier',
+           'wall.window.bars.wood', 'wall.window.bars.metal', 'wall.window.bars.toptier',
+           'shutter.metal.embrasure.a', 'shutter.metal.embrasure.b',
+           'floor.ladder.hatch', 'floor.ladder.hatch.toptier', 'floor.triangle.ladder.hatch', 'floor.triangle.ladder.hatch.toptier', 'guntrap']
 DAMAGE = ('Generic Hunger Thirst Cold Drowned Heat Bleeding Poison Suicide Bullet Slash Blunt Fall Radiation Bite Stab '
           'Explosion RadiationExposure ColdExposure Decay ElectricShock Arrow AntiVehicle Collision Fun_Water BeeSting '
           'Paintball Cannon').split()  # order of the game's DamageType enum, read from global-metadata.dat
@@ -123,7 +141,7 @@ def components(go, file):
             x = o.read_typetree()
             script, _ = tree(x['m_Script'], file)
             yield script['m_ClassName'] if script else '?', x, o
-        elif o.type.name in ('Transform', 'BoxCollider', 'MeshCollider', 'CapsuleCollider'):
+        elif o.type.name in ('Transform', 'BoxCollider', 'MeshCollider', 'CapsuleCollider', 'SphereCollider'):
             yield o.type.name, o.read_typetree(), o
 
 
@@ -206,7 +224,7 @@ def read_piece(go, file):
         parts = list(components(go, file))
         tr = next(x for k, x, _ in parts if k == 'Transform')
         for kind, x, _ in parts:
-            if kind in ('BuildingBlock', 'Door') and top:
+            if kind in ('BuildingBlock', 'Door', 'LadderHatch', 'SimpleBuildingBlock') and top:
                 out['bounds'] = box(x['bounds'])
             elif kind == 'Construction' and top:
                 out['cost'] = r(x['costMultiplier'])
@@ -225,6 +243,8 @@ def read_piece(go, file):
                     q = tr['m_LocalRotation']
                     out['hard'] = vec({'x': 2 * (q['x'] * q['z'] + q['w'] * q['y']), 'y': 2 * (q['y'] * q['z'] - q['w'] * q['x']),
                                        'z': 1 - 2 * (q['x'] ** 2 + q['y'] ** 2)})
+        if any(k == 'TriggerLadder' for k, _, _ in parts):  # where you can climb once a hatch is open
+            out['ladder'] = {'c': vec(tr['m_LocalPosition']), 'e': [v / 2 for v in size(next(x for k, x, _ in parts if k == 'BoxCollider')['m_Size'])]}
         for c in tr['m_Children']:
             child = file.objects[c['m_PathID']].read_typetree()
             walk(file.objects[child['m_GameObject']['m_PathID']].read_typetree(), False)
@@ -256,13 +276,22 @@ def turn(x):
 
 
 def read_item(go, file):
-    """Outer size, health and the box the game keeps clear when you place it."""
+    """Outer size, health, the shapes the game keeps clear when you place it (walls, items: what each is checked against) and solid, the shape that keeps others out."""
     out, volumes = {}, []
+
+    def against(x):
+        bits = 0 if x['entityMode'] else x['layers']['m_Bits']  # with an entity mode it only minds certain things
+        return {**({'walls': True} if bits & WALLS else {}), **({'items': True} if bits & BLOCKS else {})}
 
     def walk(go, top):
         parts = list(components(go, file))
         tr = next(x for k, x, _ in parts if k == 'Transform')
         for kind, x, _ in parts:
+            if go['m_Layer'] == 29 and kind in ('BoxCollider', 'CapsuleCollider') and 'solid' not in out:
+                half = {k: v / 2 for k, v in x['m_Size'].items()} if kind == 'BoxCollider' else {'x': x['m_Radius'], 'y': x['m_Height'] / 2, 'z': x['m_Radius']}
+                out['solid'] = {'c': [r(a + d) for a, d in zip(vec(x['m_Center']), vec(tr['m_LocalPosition']))], 'e': size(half), **({'round': True} if kind == 'CapsuleCollider' else {})}
+            if go['m_Layer'] == 29 and kind == 'SphereCollider' and 'solid' not in out:
+                out['solid'] = {'c': [r(a + d) for a, d in zip(vec(x['m_Center']), vec(tr['m_LocalPosition']))], 'e': [r(x['m_Radius'])] * 3, 'round': True}
             if top and 'canRotateAfterPlacement' in x:
                 out['turn'] = turn(x)
             if top and 'bounds' in x and 'startHealth' in x:
@@ -270,10 +299,10 @@ def read_item(go, file):
             elif kind == 'DeployVolumeOBB':
                 b = box(x['bounds'])
                 b['c'] = [r(a + d) for a, d in zip(b['c'], vec(tr['m_LocalPosition']))]
-                volumes.append(b)
+                volumes.append({**b, **against(x)})
             elif kind == 'DeployVolumeCapsule':
                 c, rad = x['center'], x['radius']
-                volumes.append({'c': vec(c), 'e': [r(rad), r(max(x['height'] / 2, rad)), r(rad)], 'round': True})
+                volumes.append({'c': vec(c), 'e': [r(rad), r(max(x['height'] / 2, rad)), r(rad)], 'round': True, **against(x)})
         for c in tr['m_Children']:
             child = file.objects[c['m_PathID']].read_typetree()
             walk(file.objects[child['m_GameObject']['m_PathID']].read_typetree(), False)
@@ -310,6 +339,21 @@ def main():
                     for grade, (g, home) in grades.items():
                         p, _ = tree(g['damageProtecton'], home)  # the game's own spelling
                         data['grades'][grade] = {'health': r(g['baseHealth']), 'cost': item_costs(g['baseCost'], home), 'protection': protect(p)}
+
+    # bars have a prefab, and health, of their own for each material
+    bars = {BARS.format(theirs): GRADES[theirs] for theirs in ('wood', 'metal', 'toptier')}
+    file, found = find_roots('prefabs', set(bars))
+    data['pieces']['bars']['health'] = {ours: r(next(x['startHealth'] for k, x, _ in components(found[p], file) if k == 'SimpleBuildingBlock')) for p, ours in bars.items()}
+
+    file, found = find_roots('prefabs', {p for v in HATCHES.values() for p in v.values()})
+    for n, v in HATCHES.items():
+        data['pieces'][n]['ladder'] = {ours: read_piece(found[p], file)[0]['ladder'] for ours, p in v.items()}
+        data['pieces'][n]['health'] = {ours: r(next(x['startHealth'] for k, x, _ in components(found[p], file) if k == 'LadderHatch')) for ours, p in v.items()}
+
+    embrasures = {PIECES[n][0]: n for n in PIECES if n.startswith('embrasure')}
+    file, found = find_roots('prefabs', set(embrasures))
+    for p, n in embrasures.items():
+        data['pieces'][n]['health'] = {'metal': r(next(x['startHealth'] for _, x, _ in components(found[p], file) if 'startHealth' in x))}
 
     file, found = find_roots('prefabs', set(MESHES.values()))
     for name, prefab in MESHES.items():

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import './stability-checks.mjs'; // compares the editor with readings from the game
-import { candidates, stability, problems, blocker, materials, overlaps, costOf, PIECES, OFFSET, turnBy, data, turned } from '../public/model-snap.js';
+import { candidates, stability, problems, blocker, materials, settle, overlaps, costOf, PIECES, OFFSET, turnBy, data, turned } from '../public/model-snap.js';
 
 const near = (c, at) => Math.hypot(c.pos[0] - at[0], c.pos[1] - at[1], c.pos[2] - at[2]) < .06;
 /** Adds a piece the way a player would: only where the rules offer a spot. */
@@ -87,18 +87,60 @@ for (const t of ['wall', 'wall.doorway', 'wall.window', 'wall.half', 'wall.low']
 // ---------- the rotate key ----------
 {
   const spin = (type, extra = {}) => turned({ type, pos: [0, .6, 0], rot: 0, ...extra }, []).part?.rot;
-  for (const t of ['cupboard', 'box.large', 'box.small', 'furnace', 'workbench', 'sleepingbag', 'stairs.l', 'stairs.u']) assert.equal(spin(t), 270, `${t} turns a quarter`);
+  for (const t of ['cupboard', 'box.large', 'box.small', 'furnace', 'autoturret', 'workbench', 'sleepingbag', 'stairs.l', 'stairs.u']) assert.equal(spin(t), 270, `${t} turns a quarter`);
   for (const t of ['wall', 'door', 'door.garage']) assert.equal(spin(t), 180);
-  for (const t of ['foundation', 'floor', 'roof']) assert.equal(spin(t), undefined);
+  for (const t of ['foundation', 'floor', 'roof', 'roof.triangle']) assert.equal(spin(t), undefined);
   assert.deepEqual(spin('box', { rot: [10, 0, 5] }), [10, 270, 5]);
   const bench = { type: 'workbench', pos: [0, .6, 0], rot: 0 }, side = { type: 'box.small', pos: [0, .6, .85], rot: 0 };
   assert.equal(blocker(bench, [side]), null);
   assert.match(turned(bench, [bench, side]).why, /small box/);
 }
+// ---------- triangle roofs ----------
+{
+  const t = [{ type: 'foundation.triangle', pos: [0, .5, 0], rot: 0, grade: 'stone' }];
+  for (let i = 0; i < 3; i++) t.push({ ...candidates('wall', t)[0], grade: 'stone' });
+  const tops = (type, list) => [0, 1].flatMap(n => candidates(type, list, n)).filter(c => c.pos[1] === 3.5), over = c => Math.hypot(c.pos[0], c.pos[2]) < .01;
+  const r = { ...tops('roof.triangle', t).find(over), grade: 'stone' }, all = [...t, r];
+  assert(r.type, 'fits over a triangle room');
+  assert(!tops('roof.triangle', all).some(over), 'only one roof fits over it');
+  const foot = c => { const a = c.rot * Math.PI / 180, d = c.type === 'roof' ? 1.5 : Math.sqrt(3) / 2; return [c.pos[0] - Math.sin(a) * d, c.pos[2] - Math.cos(a) * d]; };
+  const on = c => Math.abs((c.rot - r.rot + 540) % 360 - 180) < 1 && Math.hypot(foot(c)[0] - foot(r)[0], foot(c)[1] - foot(r)[1]) < .05;
+  assert(tops('roof', t).some(on) && !tops('roof', all).some(on), 'no square roof through a triangle one');
+  assert(stability(all).at(-1) > .05 && !problems(all).length);
+  assert.deepEqual(costOf(r), [['wood', 25], ['stones', 150]]);
+}
 // ---------- costs ----------
 assert.deepEqual(costOf({ type: 'wall.doorway', grade: 'stone' }), [['wood', 35], ['stones', 210]]);
 assert.deepEqual(costOf({ type: 'floor.triangle', grade: 'armored' }), [['wood', 13], ['metal.refined', 7]]);
 assert.deepEqual(costOf({ type: 'door', grade: 'metal' }), [['metal.fragments', 150]]);
+for (const type of ['wall.half', 'wall']) { // a raised foundation cannot go down where a wall stands, nor a wall stand there later
+  const low = { type: 'foundation', pos: [0, 0, 0], rot: 0, grade: 'stone' }, wall = { type, pos: [0, 0, 1.5], rot: 0, grade: 'stone' }, at = (t, parts) => candidates(t, parts).filter(c => Math.abs(c.pos[0]) < .1 && c.pos[2] > 1.2).map(c => c.pos[1]).sort().join();
+  for (const base of ['foundation', 'foundation.triangle']) { assert.equal(at(base, [low]), '0,1.5'); assert.equal(at(base, [low, wall]), '0'); }
+  const high = { type: 'foundation', pos: [0, 1.5, 3], rot: 0, grade: 'stone' };
+  assert.equal(at(type, [low, high]).split(',')[0], '1.5'); // only on top of the raised one
+  assert.equal(problems([low, wall, high]).length, 1);
+}
+{ // a double door hangs in a wall frame, and not together with a garage door
+  const b = [{ type: 'foundation', pos: [0, .5, 0], rot: 0, grade: 'stone' }]; put(b, 'wall.frame', [0, .5, 1.5], 'stone');
+  put(b, 'door.double', [0, .5, 1.5], 'metal');
+  assert.equal(candidates('door.garage', b).length, 0); assert.equal(candidates('door.double', b).length, 0); assert.equal(problems(b).length, 0);
+  assert.deepEqual(costOf(b.at(-1)), [['metal.fragments', 200]]);
+}
+for (const type of ['embrasure.h', 'embrasure.v']) { // an embrasure covers a window, with or without bars, but only one of them fits
+  const b = [{ type: 'foundation', pos: [0, .5, 0], rot: 0, grade: 'stone' }]; put(b, 'wall.window', [0, .5, 1.5], 'stone'); put(b, type, [0, .5, 1.5], 'metal');
+  for (const t of ['embrasure.h', 'embrasure.v']) assert.equal(candidates(t, b).length, 0);
+  put(b, 'bars', [0, .5, 1.5], 'metal'); assert.equal(candidates('bars', b).length, 0); assert.equal(problems(b).length, 0);
+  assert.ok(costOf(b.find(p => p.type === type)).length); assert.equal(settle(b.filter(p => p.type !== 'wall.window'), b).left.length, 1);
+}
+{ // bars hang in a window, only there and only once, and come down with it
+  const b = [{ type: 'foundation', pos: [0, .5, 0], rot: 0, grade: 'stone' }]; put(b, 'wall.window', [0, .5, 1.5], 'stone'); put(b, 'wall', [0, .5, -1.5], 'stone');
+  const spot = candidates('bars', b);
+  assert.equal(spot.length, 1); assert.deepEqual(spot[0].pos, [0, .5, 1.5]);
+  put(b, 'bars', [0, .5, 1.5], 'metal');
+  assert.equal(candidates('bars', b).length, 0); assert.equal(problems(b).length, 0); assert.deepEqual(costOf(b.at(-1)), [['metal.fragments', 25]]);
+  assert.equal(problems(b.filter(p => p.type !== 'wall.window')).length, 1);
+  assert.equal(settle(b.filter(p => p.type !== 'wall.window'), b).left.some(p => p.type === 'bars'), false);
+}
 
 // ---------- the example base, built only with legal moves ----------
 const s = start();
